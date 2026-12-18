@@ -2,15 +2,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/clock/ntp_sync_controller.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
+import 'package:session_timer/features/auto_dim/auto_dim_settings.dart';
+import 'package:session_timer/features/auto_dim/auto_dim_settings_controller.dart';
 import 'package:session_timer/features/flash/flash_points_controller.dart';
 import 'package:session_timer/features/keep_screen_on/keep_screen_on_controller.dart';
+import 'package:session_timer/features/settings/auto_dim_settings_section.dart';
 import 'package:session_timer/features/settings/flash_points_settings_section.dart';
 import 'package:session_timer/features/settings/keep_screen_on_settings_section.dart';
 import 'package:session_timer/features/settings/ntp_sync_settings_section.dart';
 
 /// The settings sheet's shell, mirroring docs/session-timer.html's `#sheet`.
 /// Flash points (add/remove/flash-toggle/notify-toggle), the keep-screen-on
-/// switch and NTP sync are wired to their respective controllers
+/// switch, auto-dim and NTP sync are wired to their respective controllers
 /// (persisted). The prototype's
 /// "週末（マイルストーン）" section now lives in its own dedicated screen
 /// (`SessionScheduleScreen`, reachable from `ClockScreen`), not here.
@@ -66,6 +69,14 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
             defaultKeepScreenOn,
         onChanged: _setKeepScreenOn,
       ),
+      AutoDimSettingsSection(
+        settings:
+            ref.watch(autoDimSettingsControllerProvider).value ??
+            const AutoDimSettings(),
+        onToggle: _setAutoDimEnabled,
+        onDelayChanged: _setAutoDimDelay,
+        onLeadChanged: _setAutoDimLead,
+      ),
       NtpSyncSettingsSection(
         state: ref.watch(ntpSyncControllerProvider),
         onSync: _syncNtp,
@@ -82,6 +93,18 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
   void _setKeepScreenOn(bool enabled) => ref
       .read(keepScreenOnControllerProvider.notifier)
       .setEnabled(enabled: enabled);
+
+  void _setAutoDimEnabled(bool enabled) => ref
+      .read(autoDimSettingsControllerProvider.notifier)
+      .setEnabled(enabled: enabled);
+
+  void _setAutoDimDelay(int seconds) => ref
+      .read(autoDimSettingsControllerProvider.notifier)
+      .setDelaySeconds(seconds);
+
+  void _setAutoDimLead(int seconds) => ref
+      .read(autoDimSettingsControllerProvider.notifier)
+      .setLeadSeconds(seconds);
 
   void _syncNtp(String host) =>
       ref.read(ntpSyncControllerProvider.notifier).syncNow(host);
