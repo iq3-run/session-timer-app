@@ -56,6 +56,24 @@ Future<ProviderContainer> _pump(
   return container;
 }
 
+/// Walks the lifecycle through the intermediate states the engine reports,
+/// so the binding sees a legal transition.
+void _background(WidgetTester tester) {
+  [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+  ].forEach(tester.binding.handleAppLifecycleStateChanged);
+}
+
+void _foreground(WidgetTester tester) {
+  [
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ].forEach(tester.binding.handleAppLifecycleStateChanged);
+}
+
 void main() {
   group('KeepScreenOnScheduler', () {
     testWidgets('turns the wake lock on by default', (tester) async {
@@ -105,6 +123,86 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(wakeLock.calls, [true]);
+    });
+
+    testWidgets('releases when backgrounded and re-applies on resume', (
+      tester,
+    ) async {
+      final wakeLock = _FakeWakeLock();
+      await _pump(tester, wakeLock);
+
+      _background(tester);
+      await tester.pump();
+      _foreground(tester);
+      await tester.pump();
+
+      expect(wakeLock.calls, [true, false, true]);
+    });
+
+    testWidgets('does not turn it on at resume when the setting is OFF', (
+      tester,
+    ) async {
+      final wakeLock = _FakeWakeLock();
+      await _pump(tester, wakeLock, stored: {keepScreenOnKey: false});
+
+      _background(tester);
+      await tester.pump();
+      _foreground(tester);
+      await tester.pump();
+
+      expect(wakeLock.calls, everyElement(isFalse));
+    });
+
+    testWidgets('inactive alone does not release the lock', (tester) async {
+      final wakeLock = _FakeWakeLock();
+      await _pump(tester, wakeLock);
+
+      tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.inactive,
+      );
+      await tester.pump();
+
+      expect(wakeLock.calls, [true]);
+    });
+
+    testWidgets('a setting change while backgrounded waits for resume', (
+      tester,
+    ) async {
+      final wakeLock = _FakeWakeLock();
+      final container = await _pump(
+        tester,
+        wakeLock,
+        stored: {keepScreenOnKey: false},
+      );
+
+      _background(tester);
+      await tester.pump();
+      await container
+          .read(keepScreenOnControllerProvider.notifier)
+          .setEnabled(enabled: true);
+      await tester.pumpAndSettle();
+      expect(wakeLock.calls, everyElement(isFalse));
+
+      _foreground(tester);
+      await tester.pump();
+
+      expect(wakeLock.calls.last, isTrue);
+    });
+
+    testWidgets('does not apply while already backgrounded at mount', (
+      tester,
+    ) async {
+      _background(tester);
+      addTearDown(() => _foreground(tester));
+      final wakeLock = _FakeWakeLock();
+      await _pump(tester, wakeLock);
+
+      expect(wakeLock.calls, everyElement(isFalse));
+
+      _foreground(tester);
+      await tester.pump();
+
+      expect(wakeLock.calls.last, isTrue);
     });
 
     testWidgets('a failed save leaves the applied wake lock unchanged', (
