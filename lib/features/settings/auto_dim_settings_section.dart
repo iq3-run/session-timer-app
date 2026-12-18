@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
 import 'package:session_timer/features/auto_dim/auto_dim_settings.dart';
@@ -105,6 +107,9 @@ class _SecondsFieldState extends State<_SecondsField> {
   late final TextEditingController _controller = TextEditingController(
     text: '${widget.value}',
   );
+  final _focusNode = FocusNode();
+  Timer? _saveTimer;
+  bool _invalid = false;
 
   // The persisted value only becomes known once its controller finishes
   // loading (usually after this widget's first frame): follow it until the
@@ -112,23 +117,64 @@ class _SecondsFieldState extends State<_SecondsField> {
   bool _edited = false;
 
   @override
+  void initState() {
+    super.initState();
+    // Saved shortly after typing stops, when focus leaves, and when the
+    // field goes away — not on every keystroke: typing "30" must not save 3
+    // on the way.
+    _focusNode.addListener(() {
+      if (!_focusNode.hasFocus) _commit();
+    });
+  }
+
+  @override
   void didUpdateWidget(covariant _SecondsField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_edited && widget.value != oldWidget.value) {
       _controller.text = '${widget.value}';
     }
+    // A locked field must not keep showing an error.
+    if (!widget.enabled && _invalid) _invalid = false;
   }
 
   @override
   void dispose() {
+    // A value typed just before the sheet was dismissed.
+    if (_saveTimer?.isActive ?? false) {
+      _saveTimer!.cancel();
+      final seconds = _validSeconds();
+      if (seconds != null) widget.onChanged(seconds);
+    }
+    _saveTimer?.cancel();
+    _focusNode.dispose();
     _controller.dispose();
     super.dispose();
   }
 
-  void _onChanged(String text) {
+  int? _validSeconds() {
+    final seconds = int.tryParse(_controller.text);
+    final valid =
+        seconds != null && seconds >= widget.min && seconds <= widget.max;
+    return valid ? seconds : null;
+  }
+
+  void _onChanged(String _) {
     _edited = true;
-    final seconds = int.tryParse(text);
-    if (seconds == null || seconds < widget.min || seconds > widget.max) return;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 600), _commit);
+  }
+
+  /// Saves a valid in-range number; otherwise shows the error and keeps the
+  /// saved value.
+  void _commit() {
+    _saveTimer?.cancel();
+    final seconds = _validSeconds();
+    if (_invalid == (seconds != null)) {
+      setState(() => _invalid = seconds == null);
+    }
+    if (seconds == null) return;
+    // Saved: follow the stored value again.
+    _edited = false;
     widget.onChanged(seconds);
   }
 
@@ -153,12 +199,15 @@ class _SecondsFieldState extends State<_SecondsField> {
             child: TextField(
               key: widget.fieldKey,
               controller: _controller,
+              focusNode: _focusNode,
               enabled: widget.enabled,
               keyboardType: TextInputType.number,
               textAlign: TextAlign.end,
               style: const TextStyle(color: SessionTimerColors.white),
+              textInputAction: TextInputAction.done,
               decoration: InputDecoration(
                 hintText: '${widget.min}〜${widget.max}',
+                errorText: _invalid ? '範囲外（${widget.min}〜${widget.max}）' : null,
               ),
               onChanged: _onChanged,
             ),

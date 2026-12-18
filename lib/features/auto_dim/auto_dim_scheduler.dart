@@ -11,7 +11,10 @@ import 'package:session_timer/features/auto_dim/screen_dimmer.dart';
 /// - counts any touch as activity, and
 /// - while dimmed, covers the whole screen with a transparent layer: the
 ///   first touch only brightens the screen and reaches nothing underneath,
-///   so a stray tap can't start the stopwatch or press a button unseen.
+///   so a stray tap can't start the stopwatch or press a button unseen. For
+///   screen readers the content underneath is hidden meanwhile and the layer
+///   is a single "画面を明るくする" button, so a double-tap can't reach it
+///   either.
 ///
 /// The dimming is undone whenever the app goes to the background and when
 /// this is removed (iOS changes the device's brightness, so it must be put
@@ -37,7 +40,8 @@ class _AutoDimSchedulerState extends ConsumerState<AutoDimScheduler>
     WidgetsBinding.instance.addObserver(this);
     _dimmer = ref.read(screenDimmerProvider);
     ref.listenManual(autoDimControllerProvider, (previous, next) {
-      if (!_inForeground) return;
+      // Nothing to undo at startup while the feature is not dimming.
+      if (!_inForeground || (previous == null && !next)) return;
       unawaited(_apply(dimmed: next));
     }, fireImmediately: true);
   }
@@ -71,19 +75,30 @@ class _AutoDimSchedulerState extends ConsumerState<AutoDimScheduler>
     final dimmed = ref.watch(autoDimControllerProvider);
     return Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) =>
-          ref.read(autoDimControllerProvider.notifier).recordActivity(),
+      onPointerDown: (_) => _recordActivity(),
+      // A held drag or scroll is activity too, or it would dim mid-gesture.
+      onPointerMove: (_) => _recordActivity(),
       child: Stack(
         children: [
-          Positioned.fill(child: widget.child),
+          Positioned.fill(
+            child: ExcludeSemantics(excluding: dimmed, child: widget.child),
+          ),
           if (dimmed)
-            const Positioned.fill(
-              child: AbsorbPointer(child: SizedBox.expand()),
+            Positioned.fill(
+              child: Semantics(
+                button: true,
+                label: '画面を明るくする',
+                onTap: _recordActivity,
+                child: const AbsorbPointer(child: SizedBox.expand()),
+              ),
             ),
         ],
       ),
     );
   }
+
+  void _recordActivity() =>
+      ref.read(autoDimControllerProvider.notifier).recordActivity();
 
   /// A platform failure is a best-effort feature failing, not something the
   /// rest of the UI depends on — same tolerance as `KeepScreenOnScheduler`.

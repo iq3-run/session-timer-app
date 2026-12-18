@@ -250,7 +250,9 @@ void main() {
       await tester.tap(find.byKey(const Key('autoDimToggle')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('autoDimDelayField')), '30');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.enterText(find.byKey(const Key('autoDimLeadField')), '8');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
       final prefs = await SharedPreferences.getInstance();
@@ -266,12 +268,67 @@ void main() {
       await tester.tap(find.byKey(const Key('autoDimToggle')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('autoDimDelayField')), '1');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
       final prefs = await SharedPreferences.getInstance();
       expect(
         prefs.getString(autoDimSettingsJsonKey),
         '{"enabled":true,"delaySeconds":15,"leadSeconds":5}',
+      );
+      expect(find.text('範囲外（3〜600）'), findsOneWidget);
+    });
+
+    testWidgets('auto-dim seconds are saved when focus leaves the field', (
+      tester,
+    ) async {
+      await _pumpAndOpenSheet(tester);
+      await tester.tap(find.byKey(const Key('autoDimToggle')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('autoDimDelayField')), '45');
+      await tester.tap(find.byKey(const Key('autoDimLeadField')));
+      await tester.pumpAndSettle();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString(autoDimSettingsJsonKey),
+        contains('"delaySeconds":45'),
+      );
+    });
+
+    testWidgets('auto-dim seconds are saved shortly after typing stops', (
+      tester,
+    ) async {
+      await _pumpAndOpenSheet(tester);
+      await tester.tap(find.byKey(const Key('autoDimToggle')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('autoDimDelayField')), '50');
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pumpAndSettle();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString(autoDimSettingsJsonKey),
+        contains('"delaySeconds":50'),
+      );
+    });
+
+    testWidgets('auto-dim seconds typed just before closing the sheet are '
+        'kept', (tester) async {
+      await _pumpAndOpenSheet(tester);
+      await tester.tap(find.byKey(const Key('autoDimToggle')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('autoDimDelayField')), '70');
+      await tester.tap(find.byKey(const Key('closeSettingsSheetButton')));
+      await tester.pumpAndSettle();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString(autoDimSettingsJsonKey),
+        contains('"delaySeconds":70'),
       );
     });
 

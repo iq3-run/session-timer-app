@@ -160,6 +160,46 @@ void main() {
       expect(_dimmed(h), isTrue);
     });
 
+    testWidgets('a held drag counts as activity', (tester) async {
+      final h = await _pump(tester);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('target'))),
+      );
+      await h.tick(tester, const Duration(seconds: 14));
+      await gesture.moveBy(const Offset(0, 10));
+      await h.tick(tester, const Duration(seconds: 28));
+
+      expect(_dimmed(h), isFalse);
+      await gesture.up();
+    });
+
+    testWidgets('screen readers get one button and cannot reach the content '
+        'while dimmed', (tester) async {
+      final handle = tester.ensureSemantics();
+      final h = await _pump(tester);
+      expect(find.bySemanticsLabel('画面を明るくする'), findsNothing);
+
+      await h.tick(tester, const Duration(seconds: 20));
+      expect(_dimmed(h), isTrue);
+      expect(find.bySemanticsLabel('画面を明るくする'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('画面を明るくする'));
+      await tester.pump();
+
+      expect(_dimmed(h), isFalse);
+      expect(h.taps, 0);
+      expect(find.bySemanticsLabel('画面を明るくする'), findsNothing);
+      handle.dispose();
+    });
+
+    testWidgets('does not touch the brightness at startup while off', (
+      tester,
+    ) async {
+      final h = await _pump(tester, enabled: false);
+
+      expect(h.dimmer.calls, isEmpty);
+    });
+
     testWidgets('puts the brightness back when removed', (tester) async {
       final h = await _pump(tester);
       await h.tick(tester, const Duration(seconds: 20));
