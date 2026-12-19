@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,6 +53,44 @@ Future<PanelLayout> _savedPortrait() async {
 }
 
 void main() {
+  testWidgets('offers the LINE unread panel on Android', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.byKey(const Key('panelAddButton')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('panelAddOption_lineUnread'), skipOffstage: false),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('does not offer the LINE unread panel where the add-on cannot '
+      'run, but offers everything else', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await _pump(tester);
+    await tester.tap(find.byKey(const Key('panelAddButton')));
+    await tester.pumpAndSettle();
+    for (final kind in PanelKind.values) {
+      expect(
+        find.byKey(Key('panelAddOption_${kind.id}'), skipOffstage: false),
+        kind == PanelKind.lineUnread ? findsNothing : findsOneWidget,
+        reason: kind.id,
+      );
+    }
+  });
+
+  test('only the LINE unread panel is limited to Android', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    // Nothing to set up there, so no gear on a panel that cannot run.
+    expect(PanelKind.lineUnread.hasSettings, isFalse);
+    expect(PanelKind.analogClock.hasSettings, isTrue);
+    expect(
+      PanelKind.values.where((k) => !k.isAvailableHere),
+      [PanelKind.lineUnread],
+    );
+  });
+
   testWidgets('says which orientation is being edited', (tester) async {
     await _pump(tester);
     expect(find.text('縦画面の配置を編集中'), findsOneWidget);

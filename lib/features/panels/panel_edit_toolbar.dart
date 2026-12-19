@@ -100,14 +100,15 @@ class PanelEditToolbar extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               for (final kind in PanelKind.values)
-                ListTile(
-                  key: Key('panelAddOption_${kind.id}'),
-                  title: Text(
-                    kind.label,
-                    style: const TextStyle(color: SessionTimerColors.white),
+                if (kind.isAvailableHere)
+                  ListTile(
+                    key: Key('panelAddOption_${kind.id}'),
+                    title: Text(
+                      kind.label,
+                      style: const TextStyle(color: SessionTimerColors.white),
+                    ),
+                    onTap: () => Navigator.of(context).pop(kind),
                   ),
-                  onTap: () => Navigator.of(context).pop(kind),
-                ),
             ],
           ),
         ),

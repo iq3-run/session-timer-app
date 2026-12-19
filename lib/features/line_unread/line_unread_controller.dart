@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:session_timer/features/line_unread/line_unread_bridge.dart';
 import 'package:session_timer/features/line_unread/line_unread_models.dart';
+import 'package:session_timer/features/line_unread/line_unread_names.dart';
+import 'package:session_timer/features/line_unread/line_unread_placement.dart';
 import 'package:session_timer/features/line_unread/line_unread_settings.dart';
 import 'package:session_timer/features/line_unread/line_unread_settings_controller.dart';
 
@@ -25,12 +27,18 @@ final FutureProvider<List<LineCandidate>> lineUnreadCandidatesProvider =
 /// Holds the current [LineUnreadSnapshot] and keeps the add-on registered
 /// with what the settings say to watch.
 ///
-/// Nothing is connected until [activate] is called (the app is in the
-/// foreground and the panel is in use), and [deactivate] lets go again so the
-/// add-on stops pushing while nobody looks. With no conversation chosen,
-/// nothing is connected either: the state is [LineUnreadStatus.noTargets].
+/// Nothing is connected until the app is in the foreground ([activate]) and
+/// the panel is on a layout ([lineUnreadPanelPlacedProvider]); [deactivate]
+/// or taking the panel off lets go again so the add-on stops pushing while
+/// nobody looks. With no conversation chosen, nothing is connected either:
+/// the state is [LineUnreadStatus.noTargets].
 class LineUnreadController extends Notifier<LineUnreadSnapshot> {
   late LineUnreadBridge _bridge;
+
+  // The app is in the foreground.
+  bool _foreground = false;
+
+  // Connected (or connecting) to the add-on: foreground and placed.
   bool _active = false;
 
   // Serializes connect/disconnect so a quick settings change can't overtake
@@ -58,7 +66,9 @@ class LineUnreadController extends Notifier<LineUnreadSnapshot> {
       // A changed choice means a new registration.
       ..listen(lineUnreadSettingsControllerProvider, (previous, next) {
         if (_active && next.hasValue) _sync();
-      });
+      })
+      // Adding the panel connects; taking the last one off lets go.
+      ..listen(lineUnreadPanelPlacedProvider, (previous, next) => _update());
     return LineUnreadSnapshot(
       _bridge.isSupported
           ? LineUnreadStatus.noTargets
@@ -66,26 +76,41 @@ class LineUnreadController extends Notifier<LineUnreadSnapshot> {
     );
   }
 
-  /// Connects (if there is something to watch). Call when the app comes to
-  /// the foreground.
+  /// Connects (if the panel is in use and there is something to watch). Call
+  /// when the app comes to the foreground.
   void activate() {
     if (!_bridge.isSupported) return;
-    if (_active) {
+    final wasForeground = _foreground;
+    _foreground = true;
+    if (_active && wasForeground) {
       // Already active (e.g. back from a system dialog). Only a link that was
       // not working is worth trying again; a changed choice has its own
       // listener.
       if (_isBroken(state.status)) _sync();
       return;
     }
-    _active = true;
-    _sync();
+    _update();
   }
 
   /// Lets go of the add-on. Call when the app goes to the background. The
   /// last counts stay in [state] until the next [activate] replaces them.
   void deactivate() {
-    if (!_active) return;
-    _active = false;
+    _foreground = false;
+    _update();
+  }
+
+  // Brings the connection in line with "foreground and the panel placed".
+  void _update() {
+    final wanted =
+        _bridge.isSupported &&
+        _foreground &&
+        ref.read(lineUnreadPanelPlacedProvider);
+    if (wanted == _active) return;
+    _active = wanted;
+    if (wanted) {
+      _sync();
+      return;
+    }
     _enqueue(() async {
       try {
         await _bridge.disconnect();
@@ -98,7 +123,7 @@ class LineUnreadController extends Notifier<LineUnreadSnapshot> {
   void _onSnapshot(LineUnreadSnapshot snapshot) {
     final settings = _settings();
     // A late snapshot after letting go, or with nothing to watch, is stale.
-    if (!_active || settings == null || settings.chats.isEmpty) return;
+    if (!_active || settings == null || settings.chatIds.isEmpty) return;
     // One registered before the body was switched off may still carry text.
     _publish(settings.includeBody ? snapshot : snapshot.withoutBody());
   }
@@ -110,6 +135,7 @@ class LineUnreadController extends Notifier<LineUnreadSnapshot> {
 
   void _publish(LineUnreadSnapshot snapshot) {
     if (!ref.mounted) return;
+    ref.read(lineUnreadNamesProvider.notifier).learnRows(snapshot.rows);
     if (state != snapshot) state = snapshot;
   }
 
@@ -126,7 +152,7 @@ class LineUnreadController extends Notifier<LineUnreadSnapshot> {
       if (!settings.includeBody && state.hasBody) {
         _publish(state.withoutBody());
       }
-      if (settings.chats.isEmpty) {
+      if (settings.chatIds.isEmpty) {
         try {
           await _bridge.disconnect();
         } on Exception catch (e) {

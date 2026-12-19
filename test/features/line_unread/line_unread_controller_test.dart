@@ -5,14 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:session_timer/features/line_unread/line_unread_bridge.dart';
 import 'package:session_timer/features/line_unread/line_unread_controller.dart';
 import 'package:session_timer/features/line_unread/line_unread_models.dart';
-import 'package:session_timer/features/line_unread/line_unread_settings.dart';
+import 'package:session_timer/features/line_unread/line_unread_names.dart';
+import 'package:session_timer/features/line_unread/line_unread_placement.dart';
 import 'package:session_timer/features/line_unread/line_unread_settings_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_line_unread_bridge.dart';
 
-const _a = WatchedChat(chatId: 'a', name: 'A');
-const _b = WatchedChat(chatId: 'b', name: 'B');
+const _a = 'a';
+const _b = 'b';
 
 LineUnreadSnapshot _ready(int count, {String chat = 'a'}) => LineUnreadSnapshot(
   LineUnreadStatus.ready,
@@ -21,13 +22,16 @@ LineUnreadSnapshot _ready(int count, {String chat = 'a'}) => LineUnreadSnapshot(
 
 Future<({ProviderContainer container, FakeLineUnreadBridge bridge})> _setup({
   FakeLineUnreadBridge? bridge,
-  List<WatchedChat> chats = const [],
+  List<String> chats = const [],
   bool includeBody = false,
 }) async {
   final fake = bridge ?? FakeLineUnreadBridge();
   SharedPreferences.setMockInitialValues({});
   final container = ProviderContainer(
-    overrides: [lineUnreadBridgeProvider.overrideWithValue(fake)],
+    overrides: [
+      lineUnreadBridgeProvider.overrideWithValue(fake),
+      lineUnreadPanelPlacedProvider.overrideWithValue(true),
+    ],
   );
   addTearDown(container.dispose);
   final settings = container.read(
@@ -256,14 +260,15 @@ void main() {
     () async {
       SharedPreferences.setMockInitialValues({
         lineUnreadSettingsJsonKey: jsonEncode({
-          'chats': [
-            {'chatId': 'a', 'name': 'A'},
-          ],
+          'chatIds': ['a'],
         }),
       });
       final fake = FakeLineUnreadBridge();
       final container = ProviderContainer(
-        overrides: [lineUnreadBridgeProvider.overrideWithValue(fake)],
+        overrides: [
+          lineUnreadBridgeProvider.overrideWithValue(fake),
+          lineUnreadPanelPlacedProvider.overrideWithValue(true),
+        ],
       );
       addTearDown(container.dispose);
       // Nothing has loaded the settings yet.
@@ -381,5 +386,47 @@ void main() {
     c.activate();
     await _settle();
     expect(s.bridge.connects, hasLength(1));
+  });
+
+  group('only while the app is in the foreground', () {
+    test(
+      'nothing connects before the app comes to the foreground',
+      () async {
+        final s = await _setup(chats: [_a]);
+        await _settle();
+        expect(s.bridge.connects, isEmpty);
+      },
+    );
+  });
+
+  group('names', () {
+    test("a watched conversation's title is remembered in memory", () async {
+      final s = await _setup(chats: [_a]);
+      _controller(s.container).activate();
+      await _settle();
+      s.bridge.push(
+        const LineUnreadSnapshot(LineUnreadStatus.ready, [
+          LineUnreadRow(chatId: 'a', title: 'Group A', count: 1),
+        ]),
+      );
+      await _settle();
+      expect(s.container.read(lineUnreadNamesProvider), {'a': 'Group A'});
+    });
+
+    test('a name is never written to storage', () async {
+      final s = await _setup(chats: [_a]);
+      _controller(s.container).activate();
+      await _settle();
+      s.bridge.push(
+        const LineUnreadSnapshot(LineUnreadStatus.ready, [
+          LineUnreadRow(chatId: 'a', title: 'Group A', count: 1),
+        ]),
+      );
+      await _settle();
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in prefs.getKeys()) {
+        expect(prefs.get(key).toString(), isNot(contains('Group A')));
+      }
+    });
   });
 }
