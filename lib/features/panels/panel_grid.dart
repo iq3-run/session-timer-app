@@ -61,7 +61,10 @@ class PanelGrid extends ConsumerWidget {
 
   Widget _fit(PanelKind kind, Widget child) {
     if (kind.scrollable) {
+      // Not the primary scroll view: the same kind may be placed more than
+      // once, and they must not share the platform's primary controller.
       return SingleChildScrollView(
+        primary: false,
         child: FittedBox(fit: BoxFit.fitWidth, child: child),
       );
     }
