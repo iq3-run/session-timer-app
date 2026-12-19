@@ -129,6 +129,30 @@ abstract class MutationQueueNotifier<T> extends AsyncNotifier<T> {
   /// without awaiting it, and the value they already show is still valid.
   Future<void> reloadFromStorage() => _queue.run(_reloadNow);
 
+  /// Completes once the first load has finished (or failed). A caller that
+  /// is about to write the stored value directly waits for it, so the load's
+  /// own cleanup write can't land after its own. A later rebuild that loads
+  /// again is not covered.
+  Future<void> get initialLoad => _initialLoad.future;
+
+  /// Runs [task] while this notifier's queue is held: every mutation queued
+  /// before it finishes first, and any queued after it waits until [task] is
+  /// done. For something that rewrites the stored value directly (a settings
+  /// import) and must not interleave with a mutation's read-modify-write.
+  ///
+  /// [task] must not call [mutate] or [reloadFromStorage] on this notifier,
+  /// nor [runExclusive] again on it: they queue behind it and would never
+  /// run. Use [reloadHeld] for the reload. A caller that holds several
+  /// notifiers must take them in the same order every time, or two such
+  /// callers can wait on each other.
+  Future<R> runExclusive<R>(Future<R> Function() task) => _queue.run(task);
+
+  /// [reloadFromStorage] without queueing: for use inside [runExclusive]'s
+  /// task, so the reloaded value is in place before the next queued mutation
+  /// starts from it. Called outside a held queue it is not serialized with
+  /// mutations. Like [reloadFromStorage], a failure is logged, not reported.
+  Future<void> reloadHeld() => _reloadNow();
+
   Future<void> _reloadNow() async {
     if (!_initialLoad.isCompleted) await _initialLoad.future;
     try {

@@ -1,9 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:session_timer/features/analog_clock/analog_clock_controller.dart';
 import 'package:session_timer/features/auto_dim/auto_dim_settings_controller.dart';
+import 'package:session_timer/features/flash/flash_points_controller.dart';
 import 'package:session_timer/features/keep_screen_on/keep_screen_on_controller.dart';
 import 'package:session_timer/features/schedule/session_event.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
+import 'package:session_timer/features/session_plan/session_plan_controller.dart';
 import 'package:session_timer/features/settings_transfer/settings_bundle.dart';
 import 'package:session_timer/features/settings_transfer/settings_transfer_service.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
@@ -18,8 +21,17 @@ class _FlakyStore extends InMemorySharedPreferencesStore {
   final throwOn = <int>{};
   int writes = 0;
 
+  /// Makes the next write take this long, so it is still in flight when
+  /// something else writes.
+  Duration? delayNext;
+
   @override
-  Future<bool> setValue(String valueType, String key, Object value) {
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    final delay = delayNext;
+    if (delay != null) {
+      delayNext = null;
+      await Future<void>.delayed(delay);
+    }
     writes++;
     if (throwOn.contains(writes)) throw StateError('disk error');
     if (failOn.contains(writes)) return Future.value(false);
@@ -32,6 +44,15 @@ ProviderContainer _device() {
   addTearDown(container.dispose);
   return container;
 }
+
+/// Lets every controller finish its first load, which writes its cleaned-up
+/// value, so a test that counts writes starts after those.
+Future<void> _warm(ProviderContainer device) => Future.wait([
+  device.read(keepScreenOnControllerProvider.future),
+  device.read(autoDimSettingsControllerProvider.future),
+  device.read(analogClockControllerProvider.future),
+  device.read(flashPointsControllerProvider.future),
+]);
 
 Future<SettingsBundle> _bundleFrom(String text) async {
   final result = parseBundle(text);
@@ -265,6 +286,7 @@ void main() {
       '"data":{"time_targets_json":[]}}',
     );
     // keep_screen_on is written (1), then the next write throws (2).
+    await _warm(device);
     store
       ..writes = 0
       ..throwOn.add(2);
@@ -293,6 +315,7 @@ void main() {
     );
     // Write 1 (keep_screen_on) works, write 2 fails, and so does the
     // restore of keep_screen_on, which is write 3.
+    await _warm(device);
     store
       ..writes = 0
       ..failOn.addAll([2, 3]);
@@ -318,6 +341,7 @@ void main() {
       '"settings":{"keep_screen_on":true,"auto_dim_settings_json":{},'
       '"analog_clock_json":{}}}',
     );
+    await _warm(device);
     store
       ..writes = 0
       ..failOn.add(1);
@@ -329,4 +353,75 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.containsKey('analog_clock_json'), isFalse);
   });
+
+  test('a mutation already in flight cannot overwrite the import', () async {
+    final store = _FlakyStore.empty();
+    SharedPreferencesStorePlatform.instance = store;
+    final device = _device();
+    await device.read(timeTargetsControllerProvider.future);
+    final bundle = await _bundleFrom(
+      '{"app":"session-timer","format":1,"data":{"time_targets_json":[]}}',
+    );
+
+    // This write is still in flight when the import starts. If the import
+    // wrote straight away, this one would land after it and win.
+    store.delayNext = const Duration(milliseconds: 80);
+    final pending = device
+        .read(timeTargetsControllerProvider.notifier)
+        .addTarget(_future);
+    await pumpEventQueue();
+    final result = await device
+        .read(settingsTransferServiceProvider)
+        .apply(bundle, groups: {TransferGroup.data});
+    await pending;
+
+    expect(result.ok, isTrue);
+    expect(await device.read(timeTargetsControllerProvider.future), isEmpty);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('time_targets_json'), '[]');
+  });
+
+  test(
+    'a mutation queued during the import builds on the imported value',
+    () async {
+      final store = _FlakyStore.empty();
+      SharedPreferencesStorePlatform.instance = store;
+      final device = _device();
+      // Let every data controller finish loading, so their own cleanup writes
+      // don't use up the delay below.
+      await Future.wait([
+        device.read(timeTargetsControllerProvider.future),
+        device.read(sessionEventControllerProvider.future),
+        device.read(sessionPlanControllerProvider.future),
+      ]);
+      final bundle = await _bundleFrom(
+        '{"app":"session-timer","format":1,'
+        '"data":{"time_targets_json":'
+        '[{"id":"a","epochMs":4102444800000,"title":"取込"}]}}',
+      );
+
+      // The import's first write takes a while, so the import is certainly
+      // still holding the queues when the mutation below is queued.
+      store.delayNext = const Duration(milliseconds: 80);
+      var importDone = false;
+      final applying = device
+          .read(settingsTransferServiceProvider)
+          .apply(bundle, groups: {TransferGroup.data})
+          .whenComplete(() => importDone = true);
+      await pumpEventQueue();
+      expect(importDone, isFalse, reason: 'the import must still be running');
+      final later = device
+          .read(timeTargetsControllerProvider.notifier)
+          .addTarget(DateTime(2099, 6), title: '後から');
+      await applying;
+      await later;
+
+      // Both survive: the import was not lost, and the later change did not
+      // start from the value from before the import.
+      final titles = (await device.read(timeTargetsControllerProvider.future))
+          .map((t) => t.title)
+          .toSet();
+      expect(titles, containsAll(<String?>['取込', '後から']));
+    },
+  );
 }

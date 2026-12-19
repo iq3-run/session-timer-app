@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:session_timer/core/persistence/mutation_queue_notifier.dart';
 import 'package:session_timer/core/persistence/shared_preferences_provider.dart';
 import 'package:session_timer/features/analog_clock/analog_clock_controller.dart';
 import 'package:session_timer/features/auto_dim/auto_dim_settings_controller.dart';
@@ -63,12 +64,50 @@ class SettingsTransferService {
     required Set<TransferGroup> groups,
   }) async {
     final prefs = await _ref.read(sharedPreferencesProvider.future);
-    await prefs.reload();
 
     final applied = [
-      for (final group in groups)
-        if (bundle.has(group)) group,
+      for (final group in TransferGroup.values)
+        if (groups.contains(group) && bundle.has(group)) group,
     ];
+    final owners = [for (final group in applied) ..._notifiersOf(group)];
+    // A controller that has not loaded yet writes its cleaned-up value when
+    // it does; let that happen before the import's own writes.
+    await Future.wait([for (final n in owners) n.initialLoad]);
+
+    // Hold every affected controller's queue for the whole import. A
+    // mutation already running finishes first, so it can't persist over the
+    // imported value afterwards; one queued meanwhile waits, and by then the
+    // controller has been re-read, so it builds on the imported value.
+    return _holding(owners, () async {
+      await prefs.reload();
+      final result = await _writeAll(prefs, bundle, applied);
+      // After a clean failure the stored values are what they were, and so
+      // are the controllers'. If something could not be put back, they show
+      // what is really stored.
+      if (result.failed.isEmpty || result.notRestored.isNotEmpty) {
+        await Future.wait([for (final n in owners) n.reloadHeld()]);
+      }
+      return result;
+    });
+  }
+
+  /// Runs [task] with the queue of each of [owners] held, taking them one
+  /// after the other in a fixed order.
+  Future<T> _holding<T>(
+    List<MutationQueueNotifier<Object?>> owners,
+    Future<T> Function() task,
+  ) {
+    if (owners.isEmpty) return task();
+    return owners.first.runExclusive(
+      () => _holding(owners.sublist(1), task),
+    );
+  }
+
+  Future<ImportResult> _writeAll(
+    SharedPreferences prefs,
+    SettingsBundle bundle,
+    List<TransferGroup> applied,
+  ) async {
     final previous = <String, Object?>{};
     final failed = <String>[];
 
@@ -91,26 +130,20 @@ class SettingsTransferService {
         }
       }
     }
+    if (failed.isEmpty) return const ImportResult();
 
-    if (failed.isNotEmpty) {
-      final notRestored = <String>[];
-      for (final k in transferKeys) {
-        if (!previous.containsKey(k.key)) continue;
-        var restored = false;
-        try {
-          restored = await _restore(prefs, k, previous[k.key]);
-        } on Object {
-          // Reported below.
-        }
-        if (!restored) notRestored.add(k.label);
+    final notRestored = <String>[];
+    for (final k in transferKeys) {
+      if (!previous.containsKey(k.key)) continue;
+      var restored = false;
+      try {
+        restored = await _restore(prefs, k, previous[k.key]);
+      } on Object {
+        // Reported below.
       }
-      return ImportResult(failed: failed, notRestored: notRestored);
+      if (!restored) notRestored.add(k.label);
     }
-
-    await Future.wait([
-      for (final group in applied) ..._reloadersOf(group),
-    ]);
-    return const ImportResult();
+    return ImportResult(failed: failed, notRestored: notRestored);
   }
 
   Future<bool> _write(SharedPreferences prefs, TransferKey k, Object? value) {
@@ -132,20 +165,21 @@ class SettingsTransferService {
         _ => Future.value(false),
       };
 
-  /// Each controller re-reads its stored value, like at an app start.
-  Iterable<Future<void>> _reloadersOf(TransferGroup group) => switch (group) {
-    TransferGroup.settings => [
-      _ref.read(panelLayoutsControllerProvider.notifier).reloadFromStorage(),
-      _ref.read(analogClockControllerProvider.notifier).reloadFromStorage(),
-      _ref.read(minutesLaterControllerProvider.notifier).reloadFromStorage(),
-      _ref.read(autoDimSettingsControllerProvider.notifier).reloadFromStorage(),
-      _ref.read(keepScreenOnControllerProvider.notifier).reloadFromStorage(),
-      _ref.read(flashPointsControllerProvider.notifier).reloadFromStorage(),
-    ],
-    TransferGroup.data => [
-      _ref.read(sessionEventControllerProvider.notifier).reloadFromStorage(),
-      _ref.read(sessionPlanControllerProvider.notifier).reloadFromStorage(),
-      _ref.read(timeTargetsControllerProvider.notifier).reloadFromStorage(),
-    ],
-  };
+  /// The controllers whose stored value [group] replaces.
+  List<MutationQueueNotifier<Object?>> _notifiersOf(TransferGroup group) =>
+      switch (group) {
+        TransferGroup.settings => [
+          _ref.read(panelLayoutsControllerProvider.notifier),
+          _ref.read(analogClockControllerProvider.notifier),
+          _ref.read(minutesLaterControllerProvider.notifier),
+          _ref.read(autoDimSettingsControllerProvider.notifier),
+          _ref.read(keepScreenOnControllerProvider.notifier),
+          _ref.read(flashPointsControllerProvider.notifier),
+        ],
+        TransferGroup.data => [
+          _ref.read(sessionEventControllerProvider.notifier),
+          _ref.read(sessionPlanControllerProvider.notifier),
+          _ref.read(timeTargetsControllerProvider.notifier),
+        ],
+      };
 }
