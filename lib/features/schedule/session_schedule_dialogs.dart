@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
+import 'package:session_timer/features/schedule/session_event.dart';
 import 'package:session_timer/features/schedule/session_schedule_form_helpers.dart';
 
 class DeleteAllScheduleDialog extends StatelessWidget {
@@ -40,15 +41,28 @@ class DeleteAllScheduleDialog extends StatelessWidget {
 }
 
 class ManualNumberResult {
-  const ManualNumberResult(this.manualNumber);
+  const ManualNumberResult(this.manualNumber, {this.track});
 
   final int? manualNumber;
+
+  /// The chosen schedule, or null when the dialog had no schedule choice
+  /// (the event's type can't be split into schedules).
+  final SessionTrack? track;
 }
 
+/// Edits an event's displayed number and, for WE/WD (when [initialTrack] is
+/// given), which schedule — common, A or B — it belongs to.
 class ManualNumberDialog extends StatefulWidget {
-  const ManualNumberDialog({super.key, required this.initial});
+  const ManualNumberDialog({
+    super.key,
+    required this.initial,
+    this.initialTrack,
+  });
 
   final int? initial;
+
+  /// Null for a type that has no schedule choice: the selector is not shown.
+  final SessionTrack? initialTrack;
 
   @override
   State<ManualNumberDialog> createState() => _ManualNumberDialogState();
@@ -58,6 +72,7 @@ class _ManualNumberDialogState extends State<ManualNumberDialog> {
   late final _controller = TextEditingController(
     text: widget.initial?.toString() ?? '',
   );
+  late SessionTrack? _track = widget.initialTrack;
 
   @override
   void dispose() {
@@ -68,22 +83,32 @@ class _ManualNumberDialogState extends State<ManualNumberDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      // Scrolls instead of overflowing on a short (landscape) screen with the
+      // keyboard up.
+      scrollable: true,
       backgroundColor: SessionTimerColors.panel,
-      title: const Text(
-        '番号を編集',
-        style: TextStyle(color: SessionTimerColors.white),
-      ),
-      content: TextField(
-        key: const Key('manualNumberDialogField'),
-        controller: _controller,
-        autofocus: true,
-        keyboardType: TextInputType.number,
+      title: Text(
+        _track == null ? '番号を編集' : '番号・日程を編集',
         style: const TextStyle(color: SessionTimerColors.white),
-        decoration: const InputDecoration(
-          labelText: '番号（空欄なら自動採番）',
-          labelStyle: TextStyle(color: SessionTimerColors.muted),
-        ),
-        onChanged: (_) => setState(() {}),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            key: const Key('manualNumberDialogField'),
+            controller: _controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            style: const TextStyle(color: SessionTimerColors.white),
+            decoration: const InputDecoration(
+              labelText: '番号（空欄なら自動採番）',
+              labelStyle: TextStyle(color: SessionTimerColors.muted),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          if (_track case final track?) _trackSelector(track),
+        ],
       ),
       actions: [
         TextButton(
@@ -94,12 +119,46 @@ class _ManualNumberDialogState extends State<ManualNumberDialog> {
           key: const Key('manualNumberDialogSave'),
           onPressed: isValidManualNumberText(_controller.text)
               ? () => Navigator.of(context).pop(
-                  ManualNumberResult(parseManualNumberText(_controller.text)),
+                  ManualNumberResult(
+                    parseManualNumberText(_controller.text),
+                    track: _track,
+                  ),
                 )
               : null,
           child: const Text('保存'),
         ),
       ],
+    );
+  }
+
+  Widget _trackSelector(SessionTrack track) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      // The label sits above the buttons: the dialog is narrow, and a row of
+      // both overflows a 320-wide screen.
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('日程', style: TextStyle(color: SessionTimerColors.muted)),
+          const SizedBox(height: 4),
+          Semantics(
+            label: '日程',
+            container: true,
+            child: SegmentedButton<SessionTrack>(
+              key: const Key('manualNumberDialogTrack'),
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: SessionTrack.common, label: Text('共通')),
+                ButtonSegment(value: SessionTrack.a, label: Text('A')),
+                ButtonSegment(value: SessionTrack.b, label: Text('B')),
+              ],
+              selected: {track},
+              onSelectionChanged: (selection) =>
+                  setState(() => _track = selection.first),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

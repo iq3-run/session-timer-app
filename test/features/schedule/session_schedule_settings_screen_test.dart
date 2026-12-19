@@ -10,13 +10,29 @@ import 'package:session_timer/features/schedule/session_event.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/schedule/session_schedule_settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+
+/// An in-memory store that remembers which keys were written.
+class _RecordingStore extends InMemorySharedPreferencesStore {
+  _RecordingStore(super.data) : super.withData();
+
+  final writtenKeys = <String>[];
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) {
+    writtenKeys.add(key);
+    return super.setValue(valueType, key, value);
+  }
+}
 
 Future<void> _pumpScreen(
   WidgetTester tester, {
   Map<String, Object> initialValues = const {},
   Size surfaceSize = const Size(1000, 1400),
+  SharedPreferencesStorePlatform? store,
 }) async {
   SharedPreferences.setMockInitialValues(initialValues);
+  if (store != null) SharedPreferencesStorePlatform.instance = store;
   await tester.binding.setSurfaceSize(surfaceSize);
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -936,6 +952,208 @@ void main() {
 
       expect(find.text('1WE(A)'), findsOneWidget);
       expect(find.text('1WE(B)'), findsOneWidget);
+    });
+
+    group('changing a registered event schedule', () {
+      Map<String, Object> weekends({
+        SessionTrack first = SessionTrack.common,
+        SessionTrack second = SessionTrack.common,
+      }) => {
+        sessionEventsJsonKey: jsonEncode([
+          SessionEvent(
+            id: 'we1',
+            type: SessionEventType.weekend,
+            date: DateTime(2026, 8, 21),
+            track: first,
+          ).toJson(),
+          SessionEvent(
+            id: 'we2',
+            type: SessionEventType.weekend,
+            date: DateTime(2026, 8, 28),
+            track: second,
+          ).toJson(),
+        ]),
+      };
+
+      Future<void> openEditor(WidgetTester tester, String id) async {
+        await tester.tap(find.byKey(Key('editNumber_$id')));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> chooseTrack(WidgetTester tester, String label) async {
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('manualNumberDialogTrack')),
+            matching: find.text(label),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('the editor shows the current schedule, selected', (
+        tester,
+      ) async {
+        await _pumpScreen(
+          tester,
+          initialValues: weekends(first: SessionTrack.b),
+        );
+
+        await openEditor(tester, 'we1');
+
+        final selector = tester.widget<SegmentedButton<SessionTrack>>(
+          find.byKey(const Key('manualNumberDialogTrack')),
+        );
+        expect(selector.selected, {SessionTrack.b});
+        expect(find.text('番号・日程を編集'), findsOneWidget);
+      });
+
+      testWidgets('choosing A updates the label and saves it', (
+        tester,
+      ) async {
+        await _pumpScreen(tester, initialValues: weekends());
+        expect(find.text('1WE'), findsOneWidget);
+
+        await openEditor(tester, 'we1');
+        await chooseTrack(tester, 'A');
+        await tester.tap(find.byKey(const Key('manualNumberDialogSave')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('1WE(A)'), findsOneWidget);
+        expect(find.text('1WE'), findsNothing);
+        final prefs = await SharedPreferences.getInstance();
+        final saved =
+            jsonDecode(prefs.getString(sessionEventsJsonKey)!) as List;
+        final byId = {for (final e in saved) (e as Map)['id']: e};
+        expect(byId['we1']!['track'], 'a');
+        expect(byId['we2']!.containsKey('track'), isFalse);
+      });
+
+      testWidgets('moving the last B back to common restores the label', (
+        tester,
+      ) async {
+        await _pumpScreen(
+          tester,
+          initialValues: weekends(
+            first: SessionTrack.a,
+            second: SessionTrack.b,
+          ),
+        );
+        expect(find.text('1WE(B)'), findsOneWidget);
+
+        await openEditor(tester, 'we2');
+        await chooseTrack(tester, '共通');
+        await tester.tap(find.byKey(const Key('manualNumberDialogSave')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('1WE(A)'), findsOneWidget);
+        expect(find.text('2WE'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('number and schedule can be changed together', (
+        tester,
+      ) async {
+        await _pumpScreen(tester, initialValues: weekends());
+
+        await openEditor(tester, 'we1');
+        await tester.enterText(
+          find.byKey(const Key('manualNumberDialogField')),
+          '7',
+        );
+        await chooseTrack(tester, 'B');
+        await tester.tap(find.byKey(const Key('manualNumberDialogSave')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('7WE(B)'), findsOneWidget);
+      });
+
+      testWidgets('cancelling leaves the schedule as it was', (tester) async {
+        await _pumpScreen(tester, initialValues: weekends());
+
+        await openEditor(tester, 'we1');
+        await chooseTrack(tester, 'B');
+        await tester.tap(find.text('キャンセル'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('1WE'), findsOneWidget);
+        expect(find.text('1WE(B)'), findsNothing);
+      });
+
+      testWidgets('saving without a change writes nothing', (tester) async {
+        final previous = SharedPreferencesStorePlatform.instance;
+        addTearDown(() => SharedPreferencesStorePlatform.instance = previous);
+        final store = _RecordingStore({
+          for (final e in weekends().entries) 'flutter.${e.key}': e.value,
+        });
+        await _pumpScreen(tester, store: store);
+        store.writtenKeys.clear();
+
+        await openEditor(tester, 'we1');
+        await tester.tap(find.byKey(const Key('manualNumberDialogSave')));
+        await tester.pumpAndSettle();
+        expect(store.writtenKeys, isEmpty);
+
+        // A real change does write.
+        await openEditor(tester, 'we1');
+        await chooseTrack(tester, 'A');
+        await tester.tap(find.byKey(const Key('manualNumberDialogSave')));
+        await tester.pumpAndSettle();
+        expect(store.writtenKeys, hasLength(1));
+      });
+
+      testWidgets('the editor fits a narrow screen', (tester) async {
+        await _pumpScreen(
+          tester,
+          initialValues: weekends(),
+          surfaceSize: const Size(320, 640),
+        );
+
+        await openEditor(tester, 'we1');
+
+        expect(
+          find.byKey(const Key('manualNumberDialogTrack')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('the editor fits a short landscape screen', (tester) async {
+        await _pumpScreen(
+          tester,
+          initialValues: weekends(),
+          surfaceSize: const Size(640, 320),
+        );
+
+        await openEditor(tester, 'we1');
+
+        expect(
+          find.byKey(const Key('manualNumberDialogTrack')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('a type with no schedules has no schedule choice', (
+        tester,
+      ) async {
+        await _pumpScreen(
+          tester,
+          initialValues: {
+            sessionEventsJsonKey: jsonEncode([
+              SessionEvent(
+                id: 'ss1',
+                type: SessionEventType.specialSession,
+                date: DateTime(2026, 8, 21),
+              ).toJson(),
+            ]),
+          },
+        );
+
+        await openEditor(tester, 'ss1');
+
+        expect(find.byKey(const Key('manualNumberDialogTrack')), findsNothing);
+        expect(find.text('番号を編集'), findsOneWidget);
+      });
     });
 
     testWidgets('fits a narrow portrait screen without overflowing', (

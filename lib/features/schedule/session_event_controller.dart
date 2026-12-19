@@ -126,6 +126,59 @@ class SessionEventController extends MutationQueueNotifier<List<SessionEvent>> {
     );
   }
 
+  /// Moves [id] onto the common, A or B schedule (see `SessionEvent.track`).
+  /// A no-op if no event with that id exists, or if its type can't be split
+  /// into schedules (only WE/WD can — the same rule as [addEvents]).
+  Future<void> setTrack(String id, SessionTrack track) {
+    return mutate(
+      (events) => _replaceEvent(
+        events,
+        id,
+        (e) => SessionEvent(
+          id: e.id,
+          type: e.type,
+          date: e.date,
+          visible: e.visible,
+          manualNumber: e.manualNumber,
+          track: _trackFor(e.type, track, fallback: e.track),
+        ),
+      ),
+    );
+  }
+
+  /// Sets [id]'s displayed-number override ([manualNumber], null clears it)
+  /// and its schedule in one persisted write, so a failed save can't leave
+  /// only one of the two changed — the editor changes both from one dialog.
+  /// Each follows the rules of [setManualNumber] and [setTrack].
+  Future<void> setManualNumberAndTrack(
+    String id, {
+    required int? manualNumber,
+    required SessionTrack track,
+  }) {
+    return mutate(
+      (events) => _replaceEvent(
+        events,
+        id,
+        (e) => SessionEvent(
+          id: e.id,
+          type: e.type,
+          date: e.date,
+          visible: e.visible,
+          manualNumber: manualNumber,
+          track: _trackFor(e.type, track, fallback: e.track),
+        ),
+      ),
+    );
+  }
+
+  /// Only WE/WD can be on the A or B schedule; any other type keeps what it
+  /// has (always [SessionTrack.common]).
+  SessionTrack _trackFor(
+    SessionEventType type,
+    SessionTrack track, {
+    required SessionTrack fallback,
+  }) => SessionEvent.supportsTrack(type) ? track : fallback;
+
   /// Changes [id]'s date, leaving its type/visible/manualNumber unchanged.
   /// A no-op if no event with that id exists.
   Future<void> setDate(String id, DateTime date) {

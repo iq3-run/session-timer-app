@@ -160,7 +160,9 @@ Future<void> _confirmAndDeleteAll(
   });
 }
 
-/// Opens a dialog to set or clear [event]'s manual number override.
+/// Opens a dialog to set or clear [event]'s manual number override and, for
+/// a WE/WD, to move it between the common, A and B schedules. Nothing is
+/// saved when cancelled or when nothing was changed.
 Future<void> _editManualNumber(
   BuildContext context,
   WidgetRef ref,
@@ -168,12 +170,23 @@ Future<void> _editManualNumber(
 ) async {
   final result = await showDialog<ManualNumberResult>(
     context: context,
-    builder: (context) => ManualNumberDialog(initial: event.manualNumber),
+    builder: (context) => ManualNumberDialog(
+      initial: event.manualNumber,
+      initialTrack: SessionEvent.supportsTrack(event.type) ? event.track : null,
+    ),
   );
-  if (result == null) return;
+  if (result == null || !context.mounted) return;
+  final track = result.track ?? event.track;
+  if (result.manualNumber == event.manualNumber && track == event.track) {
+    return;
+  }
   await ref
       .read(sessionEventControllerProvider.notifier)
-      .setManualNumber(event.id, result.manualNumber);
+      .setManualNumberAndTrack(
+        event.id,
+        manualNumber: result.manualNumber,
+        track: track,
+      );
 }
 
 /// Opens a picker, pre-selected to [event]'s current date, to change it.
