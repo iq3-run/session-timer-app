@@ -15,7 +15,7 @@ class ProbeListenerService : NotificationListenerService() {
         instance = this
         record("connected", null, null)
         // Notifications posted before the listener connected.
-        for (sbn in activeNotifications.orEmpty()) record("active", sbn, null)
+        for (sbn in safeActiveNotifications()) record("active", sbn, null)
     }
 
     override fun onListenerDisconnected() {
@@ -33,6 +33,14 @@ class ProbeListenerService : NotificationListenerService() {
     ) {
         record("removed", sbn, reasonName(reason))
     }
+
+    /** The system can refuse this while unbound or right after access is revoked. */
+    fun safeActiveNotifications(): List<StatusBarNotification> =
+        try {
+            activeNotifications.orEmpty().toList()
+        } catch (_: RuntimeException) {
+            emptyList()
+        }
 
     private fun record(kind: String, sbn: StatusBarNotification?, reason: String?) {
         if (sbn == null) {
@@ -71,7 +79,9 @@ class ProbeListenerService : NotificationListenerService() {
             val n = sbn.notification
             val extras: Bundle = n.extras
             return LogEntry(
-                atMs = System.currentTimeMillis(),
+                // When it was posted, so "latest" is right for notifications that
+                // were already showing; a removal happens now.
+                atMs = if (kind == "removed") System.currentTimeMillis() else sbn.postTime,
                 kind = kind,
                 pkg = sbn.packageName,
                 key = sbn.key,

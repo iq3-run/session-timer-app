@@ -1,10 +1,14 @@
 package com.iq3run.session_timer.addon.probe
 
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
 import android.text.Editable
 import android.text.TextWatcher
 import android.widget.Button
@@ -28,6 +32,8 @@ class MainActivity : Activity() {
     private lateinit var log: TextView
     private lateinit var groupName: EditText
     private val time = SimpleDateFormat("HH:mm:ss", Locale.JAPAN)
+    private val main = Handler(Looper.getMainLooper())
+    private val refreshNow = Runnable { refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,13 +59,17 @@ class MainActivity : Activity() {
         groupName = EditText(this).apply {
             setSingleLine()
             hint = "例: 〇〇サークル"
+            setText(NotificationLog.groupFilter)
             addTextChangedListener(
                 object : TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
 
                     override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
 
-                    override fun afterTextChanged(s: Editable?) = refresh()
+                    override fun afterTextChanged(s: Editable?) {
+                        NotificationLog.groupFilter = s?.toString().orEmpty()
+                        refresh()
+                    }
                 },
             )
         }
@@ -67,7 +77,8 @@ class MainActivity : Activity() {
 
         root.addView(
             CheckBox(this).apply {
-                text = "LINE 以外のアプリも記録する（動作確認用）"
+                text = "LINE 以外のアプリも記録する（動作確認用。他のアプリの通知の内容が画面に出ます）"
+                isChecked = NotificationLog.packageFilter == null
                 setOnCheckedChangeListener { _, checked ->
                     NotificationLog.packageFilter = if (checked) null else NotificationLog.LINE_PACKAGE
                     refresh()
@@ -98,20 +109,38 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        NotificationLog.onChanged = ::refresh
+        NotificationLog.onChanged = ::scheduleRefresh
+        // After an update or a process kill the grant can stay while the system
+        // has not bound the service again; ask it to.
+        if (isAccessGranted() && ProbeListenerService.instance == null) {
+            NotificationListenerService.requestRebind(
+                ComponentName(this, ProbeListenerService::class.java),
+            )
+        }
         refresh()
     }
 
     override fun onPause() {
         NotificationLog.onChanged = null
+        main.removeCallbacks(refreshNow)
         super.onPause()
+    }
+
+    /** A burst of notifications rebuilds the screen once, not once per notification. */
+    private fun scheduleRefresh() {
+        main.removeCallbacks(refreshNow)
+        main.postDelayed(refreshNow, 200)
     }
 
     private fun refresh() {
         val granted = isAccessGranted()
         status.text =
             if (granted) {
-                "通知へのアクセス: 許可済み"
+                if (ProbeListenerService.instance != null) {
+                    "通知へのアクセス: 許可済み（接続中）"
+                } else {
+                    "通知へのアクセス: 許可済み（まだ接続されていません。少し待つか、アプリを開き直してください）"
+                }
             } else {
                 "通知へのアクセス: 未許可\n" +
                     "（端末の設定で、このアプリに通知へのアクセスを許可してください。" +
@@ -121,13 +150,15 @@ class MainActivity : Activity() {
         val wanted = groupName.text.toString().trim()
         unread.text = describeUnread(wanted)
 
-        val entries = NotificationLog.snapshot()
-        log.text =
+        val entries = NotificationLog.snapshot().take(MAX_SHOWN)
+        val shown =
             if (entries.isEmpty()) {
                 "（まだ何も記録されていません）"
             } else {
                 entries.joinToString("\n\n") { format(it, wanted) }
             }
+        // Setting the same text again would drop a selection the user is making.
+        if (log.text.toString() != shown) log.text = shown
     }
 
     /** "Unread" as far as notifications can tell: is anything about the group still showing? */
@@ -135,12 +166,12 @@ class MainActivity : Activity() {
         val service = ProbeListenerService.instance
             ?: return "（通知へのアクセスが許可されて、接続されると表示されます）"
         val active =
-            service.activeNotifications.orEmpty()
+            service.safeActiveNotifications()
                 .filter { NotificationLog.accepts(it.packageName) }
                 .map { ProbeListenerService.toEntry("active", it, null) }
                 .filter { !it.isGroupSummary && matches(it, wanted) }
         if (active.isEmpty()) {
-            return "なし（このグループの通知は、いま出ていません）"
+            return "なし（${target(wanted)}の通知は、いま出ていません）"
         }
         val latest = active.maxByOrNull { it.atMs }!!
         val body = latest.messages.lastOrNull() ?: latest.text ?: latest.bigText ?: "（本文が取れません）"
@@ -158,6 +189,7 @@ class MainActivity : Activity() {
         if (e.kind == "connected") return "${time.format(Date(e.atMs))} 接続しました"
         return buildString {
             append(time.format(Date(e.atMs))).append(' ').append(e.kind)
+            append(" #").append(e.key.takeLast(8))
             e.reason?.let { append(" / 理由: ").append(it) }
             append(mark).append('\n')
             append("pkg: ").append(e.pkg).append('\n')
@@ -177,6 +209,8 @@ class MainActivity : Activity() {
             append("extras: ").append(e.extraKeys)
         }
     }
+
+    private fun target(wanted: String): String = if (wanted.isEmpty()) "どの会話" else "このグループ"
 
     private fun isAccessGranted(): Boolean {
         val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
@@ -204,6 +238,11 @@ class MainActivity : Activity() {
                 setTextIsSelectable(true)
                 setPadding(0, dp(4), 0, dp(4))
             }.also { parent.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+
+    private companion object {
+        /** Showing every kept entry makes each refresh slow; the newest are what matter. */
+        const val MAX_SHOWN = 100
+    }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }

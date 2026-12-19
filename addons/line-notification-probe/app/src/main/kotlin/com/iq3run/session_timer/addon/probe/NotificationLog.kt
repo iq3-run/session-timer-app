@@ -46,6 +46,10 @@ object NotificationLog {
     @Volatile
     var packageFilter: String? = LINE_PACKAGE
 
+    /** The group name typed on the screen; kept here so a rotation doesn't lose it. */
+    @Volatile
+    var groupFilter: String = ""
+
     fun accepts(pkg: String): Boolean {
         val filter = packageFilter ?: return true
         return pkg == filter
