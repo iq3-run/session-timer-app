@@ -8,7 +8,8 @@ enum PanelKind {
   stopwatch('stopwatch', 'ストップウォッチ'),
   timer('timer', 'タイマー'),
   flashPoints('flashPoints', 'フラッシュポイント'),
-  minutesLater('minutesLater', '○分後の時刻');
+  minutesLater('minutesLater', '○分後の時刻'),
+  analogClock('analogClock', 'アナログ時計');
 
   const PanelKind(this.id, this.label, {this.scrollable = false});
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:session_timer/features/panels/panel_kind.dart';
 
 const minPanelGridSize = 1;
@@ -115,6 +117,11 @@ class PanelLayout {
   /// the grid with a unique id and no overlap. An empty layout is not valid.
   bool get isValid =>
       tryFromJson(toJson())?.placements.length == placements.length;
+
+  /// Whether [other] places the same panels on the same grid, however each
+  /// was created (a layout read back from storage is a different object).
+  bool sameAs(PanelLayout other) =>
+      jsonEncode(toJson()) == jsonEncode(other.toJson());
 
   Map<String, dynamic> toJson() => {
     'columns': columns,
