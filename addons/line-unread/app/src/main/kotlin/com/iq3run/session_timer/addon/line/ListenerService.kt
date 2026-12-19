@@ -64,28 +64,28 @@ class ListenerService : NotificationListenerService() {
             val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
             val name = conversationTitle?.takeIf { it.isNotBlank() } ?: subText?.takeIf { it.isNotBlank() }
             val chatId = extras.get(CHAT_ID_EXTRA)?.toString()?.takeIf { it.isNotBlank() } ?: name ?: sbn.key
-            val messages = messagesOf(extras)
-            val last = messages.lastOrNull()
+            val messages = MessageSummary.of(messagesOf(extras))
             return NotificationEvent(
                 key = sbn.key,
                 chatId = chatId,
                 title = name,
-                sender = last?.first,
-                text = last?.second ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+                sender = messages.lastSender,
+                // A sticker or image has no text of its own; the notification's own line stands in.
+                text = messages.lastText ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
                 messageId = extras.get(MESSAGE_ID_EXTRA)?.toString()?.takeIf { it.isNotBlank() },
-                messagesInNotification = messages.size,
+                messagesInNotification = messages.count,
                 postedAtMs = sbn.postTime,
                 fromSnapshot = fromSnapshot,
             )
         }
 
         @Suppress("DEPRECATION")
-        private fun messagesOf(extras: Bundle): List<Pair<String?, String>> {
+        private fun messagesOf(extras: Bundle): List<Pair<String?, String?>> {
             val raw = extras.getParcelableArray(Notification.EXTRA_MESSAGES) ?: return emptyList()
+            // Every message Bundle counts, whether or not it has text.
             return raw.mapNotNull { item ->
                 val bundle = item as? Bundle ?: return@mapNotNull null
-                val text = bundle.getCharSequence("text")?.toString() ?: return@mapNotNull null
-                bundle.getCharSequence("sender")?.toString() to text
+                bundle.getCharSequence("sender")?.toString() to bundle.getCharSequence("text")?.toString()
             }
         }
     }
