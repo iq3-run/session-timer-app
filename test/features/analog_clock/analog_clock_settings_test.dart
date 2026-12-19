@@ -16,11 +16,10 @@ ProviderContainer _container() {
 void main() {
   group('AnalogClockSettings', () {
     test(
-      'defaults: off, filled, completion and timer green, stopwatch blue',
+      'defaults: filled, completion and timer green, stopwatch blue',
       () {
         const s = AnalogClockSettings();
 
-        expect(s.enabled, isFalse);
         expect(s.completion.filled, isTrue);
         expect(s.completion.color, 0xFF34C759);
         expect(s.timer.color, 0xFF34C759);
@@ -29,30 +28,35 @@ void main() {
     );
 
     test('round-trips through JSON', () {
-      final s = const AnalogClockSettings()
-          .copyWith(enabled: true)
-          .withStyle(
-            DialSource.timer,
-            const DialSourceStyle(color: 0xFFFF3B30, filled: false),
-          );
+      final s = const AnalogClockSettings().withStyle(
+        DialSource.timer,
+        const DialSourceStyle(color: 0xFFFF3B30, filled: false),
+      );
 
       final back = AnalogClockSettings.fromJson(s.toJson());
 
-      expect(back.enabled, isTrue);
       expect(back.timer.color, 0xFFFF3B30);
       expect(back.timer.filled, isFalse);
       expect(back.completion.color, s.completion.color);
     });
 
+    test('a stored `enabled` from the old on/off switch is ignored', () {
+      final s = AnalogClockSettings.fromJson({
+        'enabled': true,
+        'timer': {'color': 0xFFFF3B30, 'filled': false},
+      });
+
+      expect(s.timer.color, 0xFFFF3B30);
+      expect(s.toJson().containsKey('enabled'), isFalse);
+    });
+
     test('a bad field falls back to its default and keeps the rest', () {
       final s = AnalogClockSettings.fromJson({
-        'enabled': 'yes',
         'completion': {'color': 'red', 'filled': true},
         'stopwatch': {'color': 0xFFFF3B30, 'filled': false},
         'timer': 5,
       });
 
-      expect(s.enabled, isFalse);
       expect(s.completion.color, 0xFF34C759);
       expect(s.stopwatch.color, 0xFFFF3B30);
       expect(s.stopwatch.filled, isFalse);
@@ -100,7 +104,8 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final s = await _container().read(analogClockControllerProvider.future);
 
-      expect(s.enabled, isFalse);
+      expect(s.timer.color, 0xFF34C759);
+      expect(s.completion.filled, isTrue);
     });
 
     test('falls back to the defaults for unreadable data', () async {
@@ -108,7 +113,6 @@ void main() {
         SharedPreferences.setMockInitialValues({analogClockJsonKey: raw});
         final s = await _container().read(analogClockControllerProvider.future);
 
-        expect(s.enabled, isFalse, reason: '$raw');
         expect(s.timer.color, 0xFF34C759, reason: '$raw');
       }
     });
@@ -118,7 +122,6 @@ void main() {
       final first = _container();
       await first.read(analogClockControllerProvider.future);
       final notifier = first.read(analogClockControllerProvider.notifier);
-      await notifier.setEnabled(enabled: true);
       await notifier.setFilled(DialSource.stopwatch, filled: false);
       await notifier.setColor(DialSource.completion, 0xFFAF52DE);
 
@@ -128,7 +131,6 @@ void main() {
         isA<Map<String, dynamic>>(),
       );
       final s = await _container().read(analogClockControllerProvider.future);
-      expect(s.enabled, isTrue);
       expect(s.stopwatch.filled, isFalse);
       expect(s.stopwatch.color, 0xFF0A84FF);
       expect(s.completion.color, 0xFFAF52DE);

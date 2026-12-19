@@ -21,6 +21,10 @@ enum PanelKind {
   /// instead of being shrunk until it can no longer be read.
   final bool scrollable;
 
+  /// Whether the panel has settings of its own, opened from the gear shown on
+  /// it while the layout is being edited.
+  bool get hasSettings => this == analogClock;
+
   /// The kind stored under [id], or null for an unknown one (e.g. written by
   /// a newer version of the app).
   static PanelKind? tryFromId(Object? id) {

@@ -130,10 +130,10 @@ const defaultLandscapeLayout = PanelLayout(
   ],
 );
 
-/// Portrait with the analog dial in place of the digital clock. Used instead
-/// of [defaultPortraitLayout] while the analog clock is turned on (see
-/// `resolvePanelLayout`). The dial is square, so it gets a tall cell, and
-/// everything else is a little smaller to make room.
+/// Portrait with the analog dial in place of the digital clock (a preset the
+/// layout editor offers next to [defaultPortraitLayout]). The dial is square,
+/// so it gets a tall cell, and everything else is a little smaller to make
+/// room.
 const defaultPortraitAnalogLayout = PanelLayout(
   columns: 4,
   rows: 32,
@@ -261,29 +261,6 @@ const defaultLandscapeAnalogLayout = PanelLayout(
     ),
   ],
 );
-
-/// The layout to show for [stored] (what is saved, or the plain default when
-/// nothing is): with the analog clock on, a layout that is still the plain
-/// default (compared by content, so one saved unchanged and read back counts)
-/// becomes its analog counterpart, while one the user has changed is kept as
-/// it is.
-PanelLayout resolvePanelLayout({
-  required PanelLayout stored,
-  required PanelOrientation orientation,
-  required bool analogClock,
-}) {
-  if (!analogClock) return stored;
-  return switch (orientation) {
-    PanelOrientation.portrait =>
-      stored.sameAs(defaultPortraitLayout)
-          ? defaultPortraitAnalogLayout
-          : stored,
-    PanelOrientation.landscape =>
-      stored.sameAs(defaultLandscapeLayout)
-          ? defaultLandscapeAnalogLayout
-          : stored,
-  };
-}
 
 const defaultPanelLayouts = PanelLayouts(
   portrait: defaultPortraitLayout,

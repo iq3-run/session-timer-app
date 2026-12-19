@@ -1,12 +1,8 @@
-import 'dart:convert';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/clock/ntp_sync_controller.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
-import 'package:session_timer/features/analog_clock/analog_clock_controller.dart';
-import 'package:session_timer/features/analog_clock/dial_arcs.dart';
 import 'package:session_timer/features/auto_dim/auto_dim_settings_controller.dart';
 import 'package:session_timer/features/keep_screen_on/keep_screen_on_controller.dart';
 import 'package:session_timer/features/settings/settings_gear_button.dart';
@@ -345,68 +341,6 @@ void main() {
             .enabled,
         isFalse,
       );
-    });
-
-    testWidgets('analog clock starts OFF with its default colours', (
-      tester,
-    ) async {
-      await _pumpAndOpenSheet(tester);
-
-      expect(
-        tester.widget<Switch>(find.byKey(const Key('analogClockToggle'))).value,
-        isFalse,
-      );
-      for (final source in DialSource.values) {
-        expect(
-          tester
-              .widget<Switch>(find.byKey(Key('analogFill_${source.name}')))
-              .value,
-          isTrue,
-        );
-      }
-    });
-
-    testWidgets('analog clock toggle, fill and colour are saved', (
-      tester,
-    ) async {
-      await _pumpAndOpenSheet(tester);
-
-      await tester.tap(find.byKey(const Key('analogClockToggle')));
-      await tester.tap(find.byKey(const Key('analogFill_timer')));
-      await tester.tap(
-        find.byKey(const Key('analogColor_stopwatch_${0xFFAF52DE}')),
-      );
-      await tester.pumpAndSettle();
-
-      final prefs = await SharedPreferences.getInstance();
-      final saved = jsonDecode(
-        prefs.getString(analogClockJsonKey)!,
-      ) as Map<String, dynamic>;
-      expect(saved['enabled'], isTrue);
-      expect((saved['timer'] as Map)['filled'], isFalse);
-      expect((saved['stopwatch'] as Map)['color'], 0xFFAF52DE);
-      // What was not touched keeps its default.
-      expect((saved['completion'] as Map)['filled'], isTrue);
-      expect((saved['completion'] as Map)['color'], 0xFF34C759);
-    });
-
-    testWidgets('the colour in use is announced as selected', (tester) async {
-      final handle = tester.ensureSemantics();
-      await _pumpAndOpenSheet(tester);
-
-      expect(
-        tester.getSemantics(
-          find.byKey(const Key('analogColor_timer_${0xFF34C759}')),
-        ),
-        matchesSemantics(
-          label: 'タイマーの残りの色: 緑',
-          isButton: true,
-          isSelected: true,
-          hasSelectedState: true,
-          hasTapAction: true,
-        ),
-      );
-      handle.dispose();
     });
 
     testWidgets('ntp server field defaults to NICT', (tester) async {

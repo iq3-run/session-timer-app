@@ -51,12 +51,10 @@ class DialSourceStyle {
   Map<String, dynamic> toJson() => {'color': color, 'filled': filled};
 }
 
-/// The analog clock's settings. [enabled] switches the default screen layout
-/// to one with the analog dial in place of the digital clock; the styles say
-/// how the dial draws each [DialSource].
+/// The analog clock's settings: how the dial draws each [DialSource].
+/// (Whether the dial is on screen is the panel layout's business.)
 class AnalogClockSettings {
   const AnalogClockSettings({
-    this.enabled = false,
     this.completion = const DialSourceStyle(color: 0xFF34C759),
     this.stopwatch = const DialSourceStyle(color: 0xFF0A84FF),
     this.timer = const DialSourceStyle(color: 0xFF34C759),
@@ -66,9 +64,7 @@ class AnalogClockSettings {
   /// is missing or malformed, so one bad value doesn't lose the rest.
   factory AnalogClockSettings.fromJson(Map<String, dynamic> json) {
     const defaults = AnalogClockSettings();
-    final enabled = json['enabled'];
     return AnalogClockSettings(
-      enabled: enabled is bool ? enabled : defaults.enabled,
       completion:
           DialSourceStyle.tryFromJson(json['completion']) ??
           defaults.completion,
@@ -78,7 +74,6 @@ class AnalogClockSettings {
     );
   }
 
-  final bool enabled;
   final DialSourceStyle completion;
   final DialSourceStyle stopwatch;
   final DialSourceStyle timer;
@@ -89,23 +84,14 @@ class AnalogClockSettings {
     DialSource.timer => timer,
   };
 
-  AnalogClockSettings copyWith({bool? enabled}) => AnalogClockSettings(
-    enabled: enabled ?? this.enabled,
-    completion: completion,
-    stopwatch: stopwatch,
-    timer: timer,
-  );
-
   AnalogClockSettings withStyle(DialSource source, DialSourceStyle style) =>
       AnalogClockSettings(
-        enabled: enabled,
         completion: source == DialSource.completion ? style : completion,
         stopwatch: source == DialSource.stopwatch ? style : stopwatch,
         timer: source == DialSource.timer ? style : timer,
       );
 
   Map<String, dynamic> toJson() => {
-    'enabled': enabled,
     'completion': completion.toJson(),
     'stopwatch': stopwatch.toJson(),
     'timer': timer.toJson(),
