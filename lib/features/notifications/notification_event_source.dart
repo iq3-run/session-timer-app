@@ -10,12 +10,27 @@ import 'package:session_timer/features/timer/timer_controller.dart';
 /// but without any window/firing logic: this only changes when a source's
 /// state does, not on every clock tick, since scheduling is done up front
 /// rather than at fire time.
-final notificationCandidateEventsProvider = Provider<List<FlashEvent>>((ref) {
-  final completion = ref.watch(completionTimeControllerProvider).value;
-  final targets = ref.watch(timeTargetsControllerProvider).value ?? const [];
-  final timer = ref.watch(timerControllerProvider).value;
-  final flashPoints =
-      ref.watch(flashPointsControllerProvider).value ?? const [];
+///
+/// Null until every source has a value (loaded from storage). A source that
+/// is still loading — or whose first load failed — would otherwise read as
+/// "nothing scheduled", and rescheduling on that would cancel the
+/// notifications already registered. A source whose later save failed keeps
+/// its last good value, so it does not hold this back.
+final notificationCandidateEventsProvider = Provider<List<FlashEvent>?>((ref) {
+  final completionAsync = ref.watch(completionTimeControllerProvider);
+  final targetsAsync = ref.watch(timeTargetsControllerProvider);
+  final timerAsync = ref.watch(timerControllerProvider);
+  final flashPointsAsync = ref.watch(flashPointsControllerProvider);
+  if (!completionAsync.hasValue ||
+      !targetsAsync.hasValue ||
+      !timerAsync.hasValue ||
+      !flashPointsAsync.hasValue) {
+    return null;
+  }
+  final completion = completionAsync.value;
+  final targets = targetsAsync.value ?? const [];
+  final timer = timerAsync.value;
+  final flashPoints = flashPointsAsync.value ?? const [];
   final notifyMinutes = [
     for (final p in flashPoints)
       if (p.flashEnabled && p.notifyEnabled) p.minutes,

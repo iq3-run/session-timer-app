@@ -70,10 +70,11 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     ]..sort((a, b) => a.instant.compareTo(b.instant));
 
     // Only trust `candidates` as the full picture when every source
-    // resolved cleanly this build — a source in AsyncError (e.g. a failed
-    // FlashPointsController persist) reads as an empty/null value, which
-    // would otherwise look identical to "this source's events are
-    // genuinely gone" and wipe unrelated already-queued events.
+    // has a value this build — one still loading, or whose first load
+    // failed, reads as an empty/null value, which would otherwise look
+    // identical to "this source's events are genuinely gone" and wipe
+    // unrelated already-queued events. (A source whose later save failed
+    // keeps its last good value, so it still counts as having one.)
     final sourcesHealthy =
         completionAsync.hasValue &&
         targetsAsync.hasValue &&
