@@ -1,0 +1,155 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:session_timer/core/theme/session_timer_theme.dart';
+import 'package:session_timer/features/line_unread/line_unread_controller.dart';
+import 'package:session_timer/features/line_unread/line_unread_models.dart';
+import 'package:session_timer/features/line_unread/line_unread_names.dart';
+import 'package:session_timer/features/line_unread/line_unread_settings.dart';
+import 'package:session_timer/features/line_unread/line_unread_settings_controller.dart';
+
+/// How many LINE messages are waiting in the conversations chosen in the
+/// panel's settings, as counted by the separate add-on app (Android only).
+/// When the link is not working it says why instead.
+class LineUnreadPanel extends ConsumerWidget {
+  const LineUnreadPanel({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final snapshot = ref.watch(lineUnreadControllerProvider);
+    final settings =
+        ref.watch(lineUnreadSettingsControllerProvider).value ??
+        const LineUnreadSettings();
+    final names = ref.watch(lineUnreadNamesProvider);
+    return Container(
+      padding: const EdgeInsets.only(top: 8),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: SessionTimerColors.line)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'LINE 未読',
+            textAlign: TextAlign.center,
+            style: SessionTimerTextStyles.label,
+          ),
+          const SizedBox(height: 6),
+          if (snapshot.status == LineUnreadStatus.ready)
+            for (final chatId in settings.chatIds)
+              _ChatRow(
+                key: Key('lineUnreadRow_$chatId'),
+                chatId: chatId,
+                row: snapshot.rowFor(chatId),
+                knownName: names[chatId],
+                showBody: settings.includeBody,
+              )
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                // Until the add-on has answered, the state still says "nothing
+                // chosen" even when something is: don't tell the user that.
+                snapshot.status == LineUnreadStatus.noTargets &&
+                        settings.chatIds.isNotEmpty
+                    ? 'つないでいます…'
+                    : lineUnreadStatusMessage(snapshot.status),
+                key: const Key('lineUnreadStatusMessage'),
+                textAlign: TextAlign.center,
+                style: SessionTimerTextStyles.label,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What to tell the user while the link is not delivering counts.
+String lineUnreadStatusMessage(LineUnreadStatus status) => switch (status) {
+  LineUnreadStatus.unsupported => 'この端末では使えません（Android のみ）',
+  LineUnreadStatus.addonNotInstalled => 'LINE 未読アドオンが入っていません',
+  LineUnreadStatus.notConnected => 'アドオンにつながっていません',
+  LineUnreadStatus.incompatible => 'アドオンのバージョンが合いません。アドオンを更新してください',
+  LineUnreadStatus.accessNotGranted => 'アドオンを開いて、通知へのアクセスを許可してください',
+  LineUnreadStatus.noTargets => '見る会話が選ばれていません。編集モードの歯車から選べます',
+  LineUnreadStatus.ready => '',
+};
+
+/// "約 3 件" / "3 件以上" / "なし".
+String lineUnreadCountText(LineUnreadRow? row) {
+  if (row == null || row.count == 0) return 'なし';
+  return row.countIsLowerBound ? '${row.count} 件以上' : '約 ${row.count} 件';
+}
+
+class _ChatRow extends StatelessWidget {
+  const _ChatRow({
+    required this.chatId,
+    required this.row,
+    required this.knownName,
+    required this.showBody,
+    super.key,
+  });
+
+  final String chatId;
+  final LineUnreadRow? row;
+  final String? knownName;
+  final bool showBody;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = lineUnreadChatLabel(chatId, title: row?.title ?? knownName);
+    final count = lineUnreadCountText(row);
+    final sender = row?.latestSender;
+    final text = row?.latestText;
+    final body = [
+      ?sender,
+      ?text,
+    ].join(': ');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Read as one thing ("グループA 約 3 件"), not two.
+          MergeSemantics(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SessionTimerTextStyles.label,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  count,
+                  key: Key('lineUnreadCount_$chatId'),
+                  style: SessionTimerTextStyles.label.copyWith(
+                    color: row == null || row!.count == 0
+                        ? null
+                        : SessionTimerColors.amber,
+                    fontWeight: row == null || row!.count == 0
+                        ? null
+                        : FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (showBody && body.isNotEmpty)
+            Text(
+              body,
+              key: Key('lineUnreadBody_$chatId'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: SessionTimerTextStyles.label.copyWith(
+                color: SessionTimerColors.white,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

@@ -3,6 +3,7 @@ import 'package:session_timer/features/analog_clock/analog_clock_panel.dart';
 import 'package:session_timer/features/clock/current_time_display.dart';
 import 'package:session_timer/features/completion/completion_countdown_section.dart';
 import 'package:session_timer/features/flash/flash_points_chip_row.dart';
+import 'package:session_timer/features/line_unread/line_unread_panel.dart';
 import 'package:session_timer/features/minutes_later/minutes_later_panel.dart';
 import 'package:session_timer/features/panels/panel_kind.dart';
 import 'package:session_timer/features/stopwatch/stopwatch_section.dart';
@@ -26,4 +27,5 @@ Widget buildPanel(PanelKind kind) => switch (kind) {
   PanelKind.flashPoints => const FlashPointsChipRow(),
   PanelKind.minutesLater => const MinutesLaterPanel(),
   PanelKind.analogClock => const AnalogClockPanel(),
+  PanelKind.lineUnread => const LineUnreadPanel(),
 };

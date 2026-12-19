@@ -55,5 +55,14 @@ class _LineUnreadSchedulerState extends ConsumerState<LineUnreadScheduler>
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    // The controller's own listeners (on the settings and on whether the
+    // panel is placed) only run while something listens to the controller.
+    // The panel widget is not always mounted (it may be on the other
+    // orientation's layout, or just have been removed), so this root widget
+    // holds the controller: otherwise the app could miss the panel being
+    // removed and stay bound to the add-on.
+    ref.listen(lineUnreadControllerProvider, (_, _) {});
+    return widget.child;
+  }
 }
