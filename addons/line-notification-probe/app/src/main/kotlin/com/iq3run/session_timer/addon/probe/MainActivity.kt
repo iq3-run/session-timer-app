@@ -167,7 +167,9 @@ class MainActivity : Activity() {
             ?: return "（通知へのアクセスが許可されて、接続されると表示されます）"
         val active =
             service.safeActiveNotifications()
-                .filter { NotificationLog.accepts(it.packageName) }
+                // Always LINE only: the "record other apps" switch widens what is
+                // logged, not what counts as an unread LINE message.
+                .filter { it.packageName == NotificationLog.LINE_PACKAGE }
                 .map { ProbeListenerService.toEntry("active", it, null) }
                 .filter { !it.isGroupSummary && matches(it, wanted) }
         if (active.isEmpty()) {
