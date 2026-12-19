@@ -41,6 +41,17 @@ android {
     }
 
     signingConfigs {
+        // The debug key every debug build of this repo (the app and the
+        // add-ons) is signed with, so that debug APKs from CI install over
+        // each other and the app and its add-ons share a signature. It is
+        // public (keystore/README.md): it is used for the debug build type
+        // only, never for release.
+        create("shareddebug") {
+            storeFile = rootProject.file("../keystore/shared-debug.keystore")
+            storePassword = "android"
+            keyAlias = "shareddebug"
+            keyPassword = "android"
+        }
         if (hasReleaseKeystore) {
             create("release") {
                 keyAlias = requiredKeystoreProperty("keyAlias")
@@ -52,6 +63,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("shareddebug")
+        }
         release {
             // Falls back to debug signing when android/key.properties (gitignored)
             // is absent, so `flutter build apk --release` still works for
