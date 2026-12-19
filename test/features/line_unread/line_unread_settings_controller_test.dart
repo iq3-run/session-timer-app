@@ -23,15 +23,15 @@ LineUnreadSettings _value(ProviderContainer c) =>
 void main() {
   test('defaults to nothing watched and no body', () async {
     final c = await _container();
-    expect(_value(c).chats, isEmpty);
+    expect(_value(c).chatIds, isEmpty);
     expect(_value(c).includeBody, isFalse);
   });
 
   test('adds, removes, and persists', () async {
     final c = await _container();
     final n = c.read(lineUnreadSettingsControllerProvider.notifier);
-    await n.addChat(const WatchedChat(chatId: 'a', name: 'A'));
-    await n.addChat(const WatchedChat(chatId: 'b', name: 'B'));
+    await n.addChat('a');
+    await n.addChat('b');
     await n.setIncludeBody(includeBody: true);
     await n.removeChat('a');
     expect(_value(c).chatIds, ['b']);
@@ -50,16 +50,16 @@ void main() {
     final c = await _container();
     final n = c.read(lineUnreadSettingsControllerProvider.notifier);
     for (final id in ['a', 'a', 'b', 'c', 'd']) {
-      await n.addChat(WatchedChat(chatId: id, name: id));
+      await n.addChat(id);
     }
     expect(_value(c).chatIds, ['a', 'b', 'c']);
-    expect(_value(c).chats.length, maxLineUnreadTargets);
+    expect(_value(c).chatIds.length, maxLineUnreadTargets);
   });
 
   test('corrupt stored data degrades to the defaults', () async {
     for (final raw in ['not json', '[1,2]', '"x"']) {
       final c = await _container({lineUnreadSettingsJsonKey: raw});
-      expect(_value(c).chats, isEmpty, reason: raw);
+      expect(_value(c).chatIds, isEmpty, reason: raw);
       expect(_value(c).includeBody, isFalse, reason: raw);
     }
   });
@@ -67,23 +67,37 @@ void main() {
   test('bad entries are dropped and the rest kept', () async {
     final c = await _container({
       lineUnreadSettingsJsonKey: jsonEncode({
-        'chats': [
-          {'chatId': 'a', 'name': 'A'},
-          'junk',
-          {'name': 'no id'},
-          {'chatId': 'a', 'name': 'dup'},
-          {'chatId': 'b'},
-          {'chatId': 'c', 'name': 'C'},
-          {'chatId': 'd', 'name': 'D'},
-        ],
+        'chatIds': ['a', 1, '', 'a', 'b', 'c', 'd'],
         'includeBody': true,
       }),
     });
     final s = _value(c);
     expect(s.chatIds, ['a', 'b', 'c']);
-    expect(s.chats[1].name, '');
     expect(s.includeBody, isTrue);
   });
+
+  test(
+    'only ids are stored: a name an earlier build wrote is ignored',
+    () async {
+      final c = await _container({
+        lineUnreadSettingsJsonKey: jsonEncode({
+          'chats': [
+            {'chatId': 'a', 'name': 'Secret group'},
+          ],
+          'chatIds': ['a'],
+        }),
+      });
+      expect(_value(c).chatIds, ['a']);
+      await c.read(lineUnreadSettingsControllerProvider.notifier).addChat('b');
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getString(lineUnreadSettingsJsonKey)!;
+      expect(stored, isNot(contains('Secret group')));
+      expect(jsonDecode(stored), {
+        'chatIds': ['a', 'b'],
+        'includeBody': false,
+      });
+    },
+  );
 
   test('the watched conversations are not part of the settings export', () {
     expect(

@@ -177,17 +177,25 @@ void main() {
       }
     });
 
-    test('every kind but the analog clock appears once in each default', () {
-      final expected = PanelKind.values.toSet()..remove(PanelKind.analogClock);
-      for (final layout in [defaultPortraitLayout, defaultLandscapeLayout]) {
-        final kinds = [for (final p in layout.placements) p.kind];
-        expect(kinds.toSet(), expected);
-        expect(kinds, hasLength(expected.length));
-      }
-    });
+    test(
+      'every kind but the analog clock and the add-on one is in each default',
+      () {
+        // The LINE unread panel needs a separate app; it is added by choice.
+        final expected = PanelKind.values.toSet()
+          ..remove(PanelKind.analogClock)
+          ..remove(PanelKind.lineUnread);
+        for (final layout in [defaultPortraitLayout, defaultLandscapeLayout]) {
+          final kinds = [for (final p in layout.placements) p.kind];
+          expect(kinds.toSet(), expected);
+          expect(kinds, hasLength(expected.length));
+        }
+      },
+    );
 
     test('the analog layouts swap the digital clock for the dial', () {
-      final expected = PanelKind.values.toSet()..remove(PanelKind.clock);
+      final expected = PanelKind.values.toSet()
+        ..remove(PanelKind.clock)
+        ..remove(PanelKind.lineUnread);
       for (final layout in [
         defaultPortraitAnalogLayout,
         defaultLandscapeAnalogLayout,

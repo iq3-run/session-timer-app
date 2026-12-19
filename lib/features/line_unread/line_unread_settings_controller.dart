@@ -13,8 +13,9 @@ final lineUnreadSettingsControllerProvider =
       LineUnreadSettingsController.new,
     );
 
-/// The persisted LINE unread settings: which conversations to watch and
-/// whether to show message text. Deliberately not in `transferKeys`.
+/// The persisted LINE unread settings: which conversations to watch (by id
+/// only) and whether to show message text. Deliberately not in
+/// `transferKeys`.
 class LineUnreadSettingsController
     extends MutationQueueNotifier<LineUnreadSettings> {
   @override
@@ -42,18 +43,18 @@ class LineUnreadSettingsController
     }
   }
 
-  /// Adds [chat] unless it is already watched or the limit is reached.
-  Future<void> addChat(WatchedChat chat) => mutate((s) {
-    if (s.chats.length >= maxLineUnreadTargets) return s;
-    if (s.chats.any((c) => c.chatId == chat.chatId)) return s;
-    return s.copyWith(chats: [...s.chats, chat]);
+  /// Adds [chatId] unless it is already watched or the limit is reached.
+  Future<void> addChat(String chatId) => mutate((s) {
+    if (s.chatIds.length >= maxLineUnreadTargets) return s;
+    if (chatId.isEmpty || s.chatIds.contains(chatId)) return s;
+    return s.copyWith(chatIds: [...s.chatIds, chatId]);
   });
 
   Future<void> removeChat(String chatId) => mutate(
     (s) => s.copyWith(
-      chats: [
-        for (final c in s.chats)
-          if (c.chatId != chatId) c,
+      chatIds: [
+        for (final id in s.chatIds)
+          if (id != chatId) id,
       ],
     ),
   );

@@ -17,6 +17,7 @@ import 'package:session_timer/features/panels/panel_layout.dart';
   PanelKind.flashPoints => (colSpan: 2, rowSpan: 2),
   PanelKind.minutesLater => (colSpan: 4, rowSpan: 5),
   PanelKind.analogClock => (colSpan: 4, rowSpan: 6),
+  PanelKind.lineUnread => (colSpan: 4, rowSpan: 4),
 };
 
 PanelPlacement? _find(PanelLayout layout, int id) {
