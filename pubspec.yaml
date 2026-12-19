@@ -22,6 +22,7 @@ dependencies:
   material_ui: ^1.11.1
   meta: ^1.18.0
   ntp: ^2.0.0
+  screen_brightness: ^2.1.12
   shared_preferences: ^2.5.5
   timezone: ^0.11.1
   wakelock_plus: ^1.8.2

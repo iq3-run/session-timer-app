@@ -1,0 +1,28 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:session_timer/features/completion/completion_time_controller.dart';
+import 'package:session_timer/features/flash/flash_event.dart';
+import 'package:session_timer/features/flash/flash_points_controller.dart';
+import 'package:session_timer/features/targets/time_targets_controller.dart';
+import 'package:session_timer/features/timer/timer_controller.dart';
+
+/// Every flash that is currently scheduled, whatever its state (not yet
+/// due, playing or already past): the same sources and filtering that
+/// `FlashQueueController` builds its queue from, without its played/merged
+/// bookkeeping. For readers that only need to know *when* flashes happen,
+/// such as the auto-dim feature.
+final flashEventCandidatesProvider = Provider<List<FlashEvent>>((ref) {
+  final completion = ref.watch(completionTimeControllerProvider).value;
+  final targets = ref.watch(timeTargetsControllerProvider).value ?? const [];
+  final timer = ref.watch(timerControllerProvider).value;
+  final flashPoints =
+      ref.watch(flashPointsControllerProvider).value ?? const [];
+  final flashEnabledMinutes = [
+    for (final p in flashPoints)
+      if (p.flashEnabled) p.minutes,
+  ];
+  return [
+    ...completionFlashEvents(completion, flashEnabledMinutes),
+    ...targetFlashEvents(targets),
+    ...timerFlashEvents(timer),
+  ];
+});
