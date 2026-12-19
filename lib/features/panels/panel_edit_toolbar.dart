@@ -149,7 +149,8 @@ class PanelEditToolbar extends ConsumerWidget {
         ],
       ),
     );
-    if (analog == null) return;
+    // The screen may have gone while the dialog was open.
+    if (analog == null || !context.mounted) return;
     final preset = switch (orientation) {
       PanelOrientation.portrait =>
         analog ? defaultPortraitAnalogLayout : defaultPortraitLayout,
