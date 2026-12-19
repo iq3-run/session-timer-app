@@ -21,6 +21,8 @@ android/**/GeneratedPluginRegistrant.java
 android/key.properties
 *.jks
 *.keystore
+# The shared debug key is public on purpose (see keystore/README.md).
+!keystore/shared-debug.keystore
 
 # iOS
 ios/**/*.mode1v3
