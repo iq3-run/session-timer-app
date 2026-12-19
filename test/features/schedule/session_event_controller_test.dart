@@ -691,6 +691,173 @@ void main() {
       expect(event.date, DateTime(2026, 8, 28));
     });
 
+    test('setTrack moves a WE/WD between schedules and persists it', () async {
+      final c = await container();
+      final notifier = c.read(sessionEventControllerProvider.notifier);
+      await notifier.addEvent(
+        SessionEventType.weekend,
+        DateTime(2026, 8, 21),
+        manualNumber: 3,
+      );
+      await notifier.addEvent(SessionEventType.workday, DateTime(2026, 9, 5));
+      final before = await c.read(sessionEventControllerProvider.future);
+      final weekend = before.firstWhere(
+        (e) => e.type == SessionEventType.weekend,
+      );
+      final workday = before.firstWhere(
+        (e) => e.type == SessionEventType.workday,
+      );
+      await notifier.setVisible(weekend.id, visible: false);
+
+      await notifier.setTrack(weekend.id, SessionTrack.a);
+      await notifier.setTrack(workday.id, SessionTrack.b);
+      final after = await c.read(sessionEventControllerProvider.future);
+      final w = after.firstWhere((e) => e.id == weekend.id);
+      final d = after.firstWhere((e) => e.id == workday.id);
+
+      expect(w.track, SessionTrack.a);
+      expect(d.track, SessionTrack.b);
+      // Everything else on the event is carried over.
+      expect(w.manualNumber, 3);
+      expect(w.visible, isFalse);
+      expect(w.date, DateTime(2026, 8, 21));
+
+      await notifier.setTrack(weekend.id, SessionTrack.common);
+      final back = await c.read(sessionEventControllerProvider.future);
+      expect(
+        back.firstWhere((e) => e.id == weekend.id).track,
+        SessionTrack.common,
+      );
+
+      final prefs = await SharedPreferences.getInstance();
+      final saved = jsonDecode(prefs.getString(sessionEventsJsonKey)!) as List;
+      expect(
+        saved.where((e) => (e as Map)['track'] == 'b'),
+        hasLength(1),
+      );
+    });
+
+    test('setTrack ignores a type that cannot have a schedule', () async {
+      final c = await container();
+      final notifier = c.read(sessionEventControllerProvider.notifier);
+      for (final type in [
+        SessionEventType.orientation,
+        SessionEventType.classroom,
+        SessionEventType.specialSession,
+        SessionEventType.completion,
+      ]) {
+        await notifier.addEvent(type, DateTime(2026, 8, 7));
+      }
+      final added = await c.read(sessionEventControllerProvider.future);
+
+      for (final e in added) {
+        await notifier.setTrack(e.id, SessionTrack.a);
+      }
+      final after = await c.read(sessionEventControllerProvider.future);
+
+      expect(after.every((e) => e.track == SessionTrack.common), isTrue);
+    });
+
+    test('setTrack is a no-op for an id that does not exist', () async {
+      final c = await container();
+      final notifier = c.read(sessionEventControllerProvider.notifier);
+      await notifier.addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
+
+      await notifier.setTrack('does-not-exist', SessionTrack.b);
+      final events = await c.read(sessionEventControllerProvider.future);
+
+      expect(events.single.track, SessionTrack.common);
+    });
+
+    test('setManualNumberAndTrack changes both in one write', () async {
+      final previousStore = SharedPreferencesStorePlatform.instance;
+      addTearDown(
+        () => SharedPreferencesStorePlatform.instance = previousStore,
+      );
+      SharedPreferences.setMockInitialValues({});
+      final store = _FlakyStore.empty();
+      SharedPreferencesStorePlatform.instance = store;
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      await c.read(sessionEventControllerProvider.future);
+      final notifier = c.read(sessionEventControllerProvider.notifier);
+      await notifier.addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
+      final id = (await c.read(sessionEventControllerProvider.future))
+          .single
+          .id;
+      store.writtenKeys.clear();
+
+      await notifier.setManualNumberAndTrack(
+        id,
+        manualNumber: 5,
+        track: SessionTrack.b,
+      );
+      final event = (await c.read(sessionEventControllerProvider.future))
+          .single;
+
+      expect(event.manualNumber, 5);
+      expect(event.track, SessionTrack.b);
+      expect(store.writtenKeys, [
+        'flutter.$sessionEventsJsonKey',
+      ]);
+    });
+
+    test('setManualNumberAndTrack can clear the number', () async {
+      final c = await container();
+      final notifier = c.read(sessionEventControllerProvider.notifier);
+      await notifier.addEvent(
+        SessionEventType.weekend,
+        DateTime(2026, 8, 21),
+        manualNumber: 4,
+        track: SessionTrack.a,
+      );
+      final id = (await c.read(sessionEventControllerProvider.future))
+          .single
+          .id;
+
+      await notifier.setManualNumberAndTrack(
+        id,
+        manualNumber: null,
+        track: SessionTrack.a,
+      );
+      final event = (await c.read(sessionEventControllerProvider.future))
+          .single;
+
+      expect(event.manualNumber, isNull);
+      expect(event.track, SessionTrack.a);
+    });
+
+    test('a failed setManualNumberAndTrack changes neither', () async {
+      final previousStore = SharedPreferencesStorePlatform.instance;
+      addTearDown(
+        () => SharedPreferencesStorePlatform.instance = previousStore,
+      );
+      SharedPreferences.setMockInitialValues({});
+      final store = _FlakyStore.empty();
+      SharedPreferencesStorePlatform.instance = store;
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      await c.read(sessionEventControllerProvider.future);
+      final notifier = c.read(sessionEventControllerProvider.notifier);
+      await notifier.addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
+      final id = (await c.read(sessionEventControllerProvider.future))
+          .single
+          .id;
+
+      store.failNextWrite = true;
+      await notifier.setManualNumberAndTrack(
+        id,
+        manualNumber: 9,
+        track: SessionTrack.b,
+      );
+
+      final state = c.read(sessionEventControllerProvider);
+      expect(state, isA<AsyncError<List<SessionEvent>>>());
+      final kept = state.value!.single;
+      expect(kept.manualNumber, isNull);
+      expect(kept.track, SessionTrack.common);
+    });
+
     test('a schedule saved before A/B existed loads as common', () async {
       SharedPreferences.setMockInitialValues({
         sessionEventsJsonKey: jsonEncode([
