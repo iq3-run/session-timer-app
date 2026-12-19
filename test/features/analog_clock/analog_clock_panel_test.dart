@@ -148,9 +148,7 @@ void main() {
   testWidgets('the painter gets the saved settings', (tester) async {
     final painter = await _pump(tester, {
       analogClockJsonKey: jsonEncode(
-        const AnalogClockSettings(
-              enabled: true,
-            )
+        const AnalogClockSettings()
             .withStyle(
               DialSource.timer,
               const DialSourceStyle(color: 0xFFFF3B30, filled: false),

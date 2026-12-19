@@ -42,9 +42,6 @@ class AnalogClockController extends MutationQueueNotifier<AnalogClockSettings> {
     return const AnalogClockSettings();
   }
 
-  Future<void> setEnabled({required bool enabled}) =>
-      mutate((s) => s.copyWith(enabled: enabled));
-
   Future<void> setFilled(DialSource source, {required bool filled}) => mutate(
     (s) => s.withStyle(source, s.styleOf(source).copyWith(filled: filled)),
   );

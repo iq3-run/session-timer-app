@@ -1,20 +1,24 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:session_timer/features/analog_clock/analog_clock_controller.dart';
 import 'package:session_timer/features/panels/default_panel_layouts.dart';
-import 'package:session_timer/features/panels/panel_kind.dart';
+import 'package:session_timer/features/panels/panel_edit_mode.dart';
+import 'package:session_timer/features/panels/panel_editor.dart';
 import 'package:session_timer/features/panels/panel_layout.dart';
 import 'package:session_timer/features/panels/panel_layouts_controller.dart';
 import 'package:session_timer/features/panels/panel_registry.dart';
+import 'package:session_timer/features/panels/panel_stack.dart';
+
+/// The orientation whose layout applies to [context]'s screen.
+PanelOrientation panelOrientationOf(BuildContext context) =>
+    switch (MediaQuery.orientationOf(context)) {
+      Orientation.portrait => PanelOrientation.portrait,
+      Orientation.landscape => PanelOrientation.landscape,
+    };
 
 /// Lays the panels out on a grid that fills the space it is given: the
 /// layout for the current orientation divides the area into equal cells, and
-/// each panel takes the cells it is placed on.
-///
-/// A panel is laid out at [panelDesignWidth] and then scaled uniformly to fit
-/// its cell: it shrinks when the cell is small and grows with a larger one.
-/// A [PanelKind.scrollable] panel (a list that grows) is scaled to the cell's
-/// width only and scrolls vertically, so a long list stays readable.
+/// each panel takes the cells it is placed on (see [PanelStack]). While the
+/// layout is being edited the panels sit under a [PanelEditor].
 class PanelGrid extends ConsumerWidget {
   const PanelGrid({this.panelBuilder = buildPanel, super.key});
 
@@ -23,58 +27,33 @@ class PanelGrid extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final orientation = switch (MediaQuery.orientationOf(context)) {
-      Orientation.portrait => PanelOrientation.portrait,
-      Orientation.landscape => PanelOrientation.landscape,
-    };
-    final layouts =
-        ref.watch(panelLayoutsControllerProvider).value ?? defaultPanelLayouts;
-    final analogClock =
-        ref.watch(analogClockControllerProvider).value?.enabled ?? false;
-    final layout = resolvePanelLayout(
-      stored: layouts.of(orientation),
-      orientation: orientation,
-      analogClock: analogClock,
-    );
+    final orientation = panelOrientationOf(context);
+    final layout =
+        (ref.watch(panelLayoutsControllerProvider).value ?? defaultPanelLayouts)
+            .of(orientation);
+    final editing = ref.watch(panelEditModeProvider);
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final cellWidth = constraints.maxWidth / layout.columns;
         final cellHeight = constraints.maxHeight / layout.rows;
-        return Stack(
-          children: [
-            for (final placement in layout.placements)
-              Positioned(
-                key: ValueKey('panel_${placement.id}'),
-                left: placement.col * cellWidth,
-                top: placement.row * cellHeight,
-                width: placement.colSpan * cellWidth,
-                height: placement.rowSpan * cellHeight,
-                child: ClipRect(
-                  child: _fit(
-                    placement.kind,
-                    SizedBox(
-                      width: panelDesignWidth,
-                      child: panelBuilder(placement.kind),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+        if (editing) {
+          return PanelEditor(
+            key: ValueKey(orientation),
+            layout: layout,
+            orientation: orientation,
+            cellWidth: cellWidth,
+            cellHeight: cellHeight,
+            panelBuilder: panelBuilder,
+          );
+        }
+        return PanelStack(
+          layout: layout,
+          cellWidth: cellWidth,
+          cellHeight: cellHeight,
+          panelBuilder: panelBuilder,
         );
       },
     );
-  }
-
-  Widget _fit(PanelKind kind, Widget child) {
-    if (kind.scrollable) {
-      // Not the primary scroll view: the same kind may be placed more than
-      // once, and they must not share the platform's primary controller.
-      return SingleChildScrollView(
-        primary: false,
-        child: FittedBox(fit: BoxFit.fitWidth, child: child),
-      );
-    }
-    return FittedBox(child: child);
   }
 }

@@ -10,20 +10,18 @@ String _sourceLabel(DialSource source) => switch (source) {
   DialSource.stopwatch => 'ストップウォッチの経過',
 };
 
-/// The analog clock settings: whether to show it, and for each thing it
-/// draws (completion time, timer, stopwatch) whether the arc is filled and in
-/// what colour. The caller owns the persisted [settings].
+/// The analog clock settings: for each thing it draws (completion time,
+/// timer, stopwatch) whether the arc is filled and in what colour. The
+/// caller owns the persisted [settings].
 class AnalogClockSettingsSection extends StatelessWidget {
   const AnalogClockSettingsSection({
     required this.settings,
-    required this.onEnabledChanged,
     required this.onFilledChanged,
     required this.onColorChanged,
     super.key,
   });
 
   final AnalogClockSettings settings;
-  final ValueChanged<bool> onEnabledChanged;
   final void Function(DialSource source, {required bool filled})
   onFilledChanged;
   final void Function(DialSource source, int color) onColorChanged;
@@ -33,31 +31,6 @@ class AnalogClockSettingsSection extends StatelessWidget {
     return SettingsSection(
       title: 'アナログ時計',
       children: [
-        SettingsRowContainer(
-          verticalPadding: 4,
-          children: [
-            Expanded(
-              child: MergeSemantics(
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'デジタル時計の代わりに表示する',
-                        style: TextStyle(color: SessionTimerColors.white),
-                      ),
-                    ),
-                    Switch(
-                      key: const Key('analogClockToggle'),
-                      value: settings.enabled,
-                      onChanged: onEnabledChanged,
-                      activeThumbColor: SessionTimerColors.amber,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
         const Text(
           '内側から時・分・秒の 3 層に、残り時間と経過時間を弧で表します。',
           style: TextStyle(color: SessionTimerColors.muted, fontSize: 12),
