@@ -10,6 +10,7 @@ import 'package:session_timer/features/settings/auto_dim_settings_section.dart';
 import 'package:session_timer/features/settings/flash_points_settings_section.dart';
 import 'package:session_timer/features/settings/keep_screen_on_settings_section.dart';
 import 'package:session_timer/features/settings/ntp_sync_settings_section.dart';
+import 'package:session_timer/features/settings/settings_transfer_section.dart';
 
 /// The settings sheet's shell, mirroring docs/session-timer.html's `#sheet`.
 /// Flash points (add/remove/flash-toggle/notify-toggle), the keep-screen-on
@@ -81,6 +82,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
         state: ref.watch(ntpSyncControllerProvider),
         onSync: _syncNtp,
       ),
+      const SettingsTransferSection(),
       const SizedBox(height: 12),
       FilledButton(
         key: const Key('closeSettingsSheetButton'),
