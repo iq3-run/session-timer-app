@@ -75,6 +75,9 @@ class ProbeListenerService : NotificationListenerService() {
         @Volatile
         var instance: ProbeListenerService? = null
 
+        /** `Notification.EXTRA_CONVERSATION_UNREAD_MESSAGE_COUNT`, spelled out so it needs no API level. */
+        private const val UNREAD_EXTRA = "android.conversationUnreadMessageCount"
+
         fun toEntry(kind: String, sbn: StatusBarNotification, reason: String?): LogEntry {
             val n = sbn.notification
             val extras: Bundle = n.extras
@@ -102,6 +105,9 @@ class ProbeListenerService : NotificationListenerService() {
                 messages = messagesOf(extras),
                 reason = reason,
                 extraKeys = extras.keySet().sorted().joinToString(","),
+                unreadExtra = (extras.get(UNREAD_EXTRA) as? Number)?.toInt(),
+                chatId = extras.get("line.chat.id")?.toString(),
+                lineMessageId = extras.get("line.message.id")?.toString(),
             )
         }
 

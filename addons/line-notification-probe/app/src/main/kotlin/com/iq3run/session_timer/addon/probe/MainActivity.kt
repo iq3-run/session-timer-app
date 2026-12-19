@@ -161,7 +161,12 @@ class MainActivity : Activity() {
         if (log.text.toString() != shown) log.text = shown
     }
 
-    /** "Unread" as far as notifications can tell: is anything about the group still showing? */
+    /**
+     * "Unread" as far as notifications can tell. LINE keeps one notification
+     * per conversation and grows it, so the number of notifications is not the
+     * number of unread messages: show what the notification itself says (the
+     * unread count it carries, and how many messages it holds) next to it.
+     */
     private fun describeUnread(wanted: String): String {
         val service = ProbeListenerService.instance
             ?: return "（通知へのアクセスが許可されて、接続されると表示されます）"
@@ -175,9 +180,25 @@ class MainActivity : Activity() {
         if (active.isEmpty()) {
             return "なし（${target(wanted)}の通知は、いま出ていません）"
         }
-        val latest = active.maxByOrNull { it.atMs }!!
-        val body = latest.messages.lastOrNull() ?: latest.text ?: latest.bigText ?: "（本文が取れません）"
-        return "あり（通知 ${active.size} 件）\n最新: $body"
+        // One conversation can show more than one notification; group them by LINE's chat id.
+        val conversations = active.groupBy { UnreadCounter.chatOf(it) }
+        // LINE keeps the notification's own unread count at 0, so it is only shown, not used.
+        fun unreadOf(chat: String, group: List<LogEntry>): Int =
+            maxOf(UnreadCounter.count(chat), group.maxOf { it.messages.size }, 1)
+        val estimate = conversations.entries.sumOf { (chat, group) -> unreadOf(chat, group) }
+        return buildString {
+            append("推定 ").append(estimate).append(" 件（会話 ").append(conversations.size)
+                .append(" 件、通知 ").append(active.size).append(" 件）\n")
+            for ((chat, group) in conversations) {
+                val latest = group.maxByOrNull { it.atMs }!!
+                val body = latest.messages.lastOrNull() ?: latest.text ?: latest.bigText ?: "（本文が取れません）"
+                append("・会話 …").append(chat.takeLast(6)).append(": ")
+                append("届いた数=").append(UnreadCounter.count(chat))
+                append(" / messages=").append(latest.messages.size).append(" 件")
+                append(" / 通知の未読数=").append(latest.unreadExtra ?: "なし").append('\n')
+                append("  最新: ").append(body).append('\n')
+            }
+        }.trimEnd()
     }
 
     private fun matches(entry: LogEntry, wanted: String): Boolean {
@@ -205,6 +226,9 @@ class MainActivity : Activity() {
                 append("messages(").append(e.messages.size).append("件): ")
                     .append(e.messages.joinToString(" | ")).append('\n')
             }
+            append("未読数(conversationUnreadMessageCount): ").append(e.unreadExtra ?: "なし").append('\n')
+            append("line.chat.id: ").append(e.chatId?.let { "…" + it.takeLast(6) } ?: "なし")
+            append(" / line.message.id: ").append(e.lineMessageId?.let { "…" + it.takeLast(6) } ?: "なし").append('\n')
             append("まとめ通知: ").append(e.isGroupSummary)
             append(" / category: ").append(e.category ?: "なし")
             append(" / channel: ").append(e.channelId ?: "なし").append('\n')

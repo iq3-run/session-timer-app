@@ -25,6 +25,12 @@ data class LogEntry(
     /** Why a notification was removed (only for `removed`). */
     val reason: String?,
     val extraKeys: String,
+    /** `android.conversationUnreadMessageCount`: what the app says is unread in this conversation. */
+    val unreadExtra: Int? = null,
+    /** LINE's own `line.chat.id` (a stable id for the conversation), if present. */
+    val chatId: String? = null,
+    /** LINE's `line.message.id`, if present. */
+    val lineMessageId: String? = null,
 )
 
 /**
@@ -60,6 +66,7 @@ object NotificationLog {
             entries.addFirst(entry)
             while (entries.size > MAX_ENTRIES) entries.removeLast()
         }
+        UnreadCounter.onEntry(entry)
         notifyChanged()
     }
 
@@ -76,4 +83,54 @@ object NotificationLog {
     }
 
     const val LINE_PACKAGE = "jp.naver.line.android"
+}
+
+/**
+ * Counts the messages that arrived in each LINE conversation since its
+ * notification was last cleared. LINE keeps the unread count in the
+ * notification at 0, so the count is built here from what is seen: each new
+ * message re-posts the conversation's notification, with a new
+ * `line.message.id`. In memory only, like the log.
+ *
+ * A notification that goes away and comes straight back (the app replacing
+ * it) is not a reset; one that stays gone is (read in the app, tapped, or
+ * swiped away).
+ */
+object UnreadCounter {
+    private const val RESET_DELAY_MS = 1500L
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val seen = HashMap<String, LinkedHashSet<String>>()
+    private val chatOfKey = HashMap<String, String>()
+    private val lastPostedAt = HashMap<String, Long>()
+
+    /** The id a conversation is counted under. */
+    fun chatOf(e: LogEntry): String = e.chatId ?: e.conversationTitle ?: e.key
+
+    @Synchronized
+    fun onEntry(e: LogEntry) {
+        if (e.pkg != NotificationLog.LINE_PACKAGE || e.isGroupSummary || e.key.isEmpty()) return
+        when (e.kind) {
+            "posted", "active" -> {
+                val chat = chatOf(e)
+                chatOfKey[e.key] = chat
+                lastPostedAt[chat] = System.currentTimeMillis()
+                // Without a message id, count the post itself.
+                seen.getOrPut(chat) { LinkedHashSet() }.add(e.lineMessageId ?: "t${e.atMs}")
+            }
+            "removed" -> {
+                val chat = chatOfKey[e.key] ?: return
+                val removedAt = System.currentTimeMillis()
+                handler.postDelayed({ reset(chat, removedAt) }, RESET_DELAY_MS)
+            }
+        }
+    }
+
+    @Synchronized
+    private fun reset(chat: String, removedAt: Long) {
+        if ((lastPostedAt[chat] ?: 0L) <= removedAt) seen.remove(chat)
+    }
+
+    @Synchronized
+    fun count(chat: String): Int = seen[chat]?.size ?: 0
 }
