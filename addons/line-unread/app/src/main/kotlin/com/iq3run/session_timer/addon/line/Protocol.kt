@@ -1,0 +1,50 @@
+package com.iq3run.session_timer.addon.line
+
+/**
+ * The messages the session-timer app and this add-on exchange (protocol v1).
+ *
+ * The app binds to [PanelService] and talks through a `Messenger`: it sends
+ * the `MSG_*` requests below with `replyTo` set, and gets `MSG_STATE` /
+ * `MSG_CANDIDATES` back. Each payload is a `Bundle`. See
+ * `plans/feat-external-panel.md` for the full description.
+ */
+object Protocol {
+    const val VERSION = 1
+
+    /** Defined by the main app (`signature`); the add-on's service requires it. */
+    const val PERMISSION = "com.iq3run.session_timer.permission.PANEL_DATA"
+
+    /** The most conversations one registration may watch. */
+    const val MAX_TARGETS = 3
+
+    // App -> add-on.
+    const val MSG_REGISTER = 1
+    const val MSG_UNREGISTER = 2
+    const val MSG_LIST_CANDIDATES = 3
+
+    // Add-on -> app.
+    const val MSG_STATE = 101
+    const val MSG_CANDIDATES = 102
+
+    // Bundle keys.
+    const val KEY_PROTOCOL = "protocol"
+    const val KEY_CHAT_IDS = "chatIds"
+    const val KEY_INCLUDE_BODY = "includeBody"
+    const val KEY_STATUS = "status"
+    const val KEY_ROWS = "rows"
+    const val KEY_CANDIDATES = "candidates"
+
+    // Row keys.
+    const val ROW_CHAT_ID = "chatId"
+    const val ROW_TITLE = "title"
+    const val ROW_COUNT = "count"
+    const val ROW_COUNT_IS_LOWER_BOUND = "countIsLowerBound"
+    const val ROW_LATEST_SENDER = "latestSender"
+    const val ROW_LATEST_TEXT = "latestText"
+    const val ROW_LATEST_AT_MS = "latestAtMs"
+
+    // Status values.
+    const val STATUS_READY = "ready"
+    const val STATUS_ACCESS_NOT_GRANTED = "accessNotGranted"
+    const val STATUS_NO_TARGETS = "noTargets"
+}
