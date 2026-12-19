@@ -1,11 +1,11 @@
 import 'package:session_timer/features/panels/panel_kind.dart';
 import 'package:session_timer/features/panels/panel_layout.dart';
 
-/// Portrait: one column of panels in the order the screen has always had,
-/// each about as tall as its content.
+/// Portrait: one column of panels in the order the screen has always had
+/// (with "○分後の時刻" after the timer), each about as tall as its content.
 const defaultPortraitLayout = PanelLayout(
   columns: 4,
-  rows: 20,
+  rows: 26,
   placements: [
     PanelPlacement(
       id: 1,
@@ -29,15 +29,15 @@ const defaultPortraitLayout = PanelLayout(
       col: 0,
       row: 7,
       colSpan: 4,
-      rowSpan: 3,
+      rowSpan: 2,
     ),
     PanelPlacement(
       id: 4,
       kind: PanelKind.stopwatch,
       col: 0,
-      row: 10,
+      row: 9,
       colSpan: 4,
-      rowSpan: 4,
+      rowSpan: 5,
     ),
     PanelPlacement(
       id: 5,
@@ -45,15 +45,23 @@ const defaultPortraitLayout = PanelLayout(
       col: 0,
       row: 14,
       colSpan: 4,
-      rowSpan: 4,
+      rowSpan: 6,
+    ),
+    PanelPlacement(
+      id: 7,
+      kind: PanelKind.minutesLater,
+      col: 0,
+      row: 20,
+      colSpan: 4,
+      rowSpan: 5,
     ),
     PanelPlacement(
       id: 6,
       kind: PanelKind.flashPoints,
       col: 0,
-      row: 18,
+      row: 25,
       colSpan: 4,
-      rowSpan: 2,
+      rowSpan: 1,
     ),
   ],
 );
@@ -61,7 +69,7 @@ const defaultPortraitLayout = PanelLayout(
 /// Landscape: three columns, so everything fits without scrolling.
 const defaultLandscapeLayout = PanelLayout(
   columns: 6,
-  rows: 4,
+  rows: 12,
   placements: [
     PanelPlacement(
       id: 1,
@@ -69,15 +77,15 @@ const defaultLandscapeLayout = PanelLayout(
       col: 0,
       row: 0,
       colSpan: 2,
-      rowSpan: 2,
+      rowSpan: 6,
     ),
     PanelPlacement(
       id: 2,
       kind: PanelKind.completion,
       col: 0,
-      row: 2,
+      row: 6,
       colSpan: 2,
-      rowSpan: 2,
+      rowSpan: 6,
     ),
     PanelPlacement(
       id: 4,
@@ -85,15 +93,15 @@ const defaultLandscapeLayout = PanelLayout(
       col: 2,
       row: 0,
       colSpan: 2,
-      rowSpan: 2,
+      rowSpan: 6,
     ),
     PanelPlacement(
       id: 5,
       kind: PanelKind.timer,
       col: 2,
-      row: 2,
+      row: 6,
       colSpan: 2,
-      rowSpan: 2,
+      rowSpan: 6,
     ),
     PanelPlacement(
       id: 3,
@@ -101,15 +109,23 @@ const defaultLandscapeLayout = PanelLayout(
       col: 4,
       row: 0,
       colSpan: 2,
-      rowSpan: 3,
+      rowSpan: 4,
+    ),
+    PanelPlacement(
+      id: 7,
+      kind: PanelKind.minutesLater,
+      col: 4,
+      row: 4,
+      colSpan: 2,
+      rowSpan: 6,
     ),
     PanelPlacement(
       id: 6,
       kind: PanelKind.flashPoints,
       col: 4,
-      row: 3,
+      row: 10,
       colSpan: 2,
-      rowSpan: 1,
+      rowSpan: 2,
     ),
   ],
 );
