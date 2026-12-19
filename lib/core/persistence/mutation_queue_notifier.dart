@@ -12,13 +12,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///
 /// Mutations run one at a time through a [SerialQueue] and start from the
 /// last value that was loaded or successfully persisted, rather than from
-/// `state.value`: a failed persist sets `state` to `AsyncError` (which does
-/// not retain the previous value), and reading `state` directly would strand
-/// every later mutation with nothing to build on. A mutation queued while
-/// [build] is still loading waits for it. If that load failed, the mutation
-/// retries the load first and reports an error without writing anything when
-/// it fails again: persisting an update on top of [initialValue] would
-/// overwrite whatever is actually stored.
+/// `state.value`: a failed persist sets `state` to `AsyncError`, and after a
+/// failed *first load* there is no value in `state` at all, so reading
+/// `state` directly would strand later mutations with nothing to build on.
+///
+/// For readers of `state`: after a failed persist the `AsyncError` still
+/// carries the last good value (`hasError` and `hasValue` are both true, and
+/// `value` is that value), so `state.value ?? fallback` shows the last good
+/// data. `value` is null only before the first load finishes or after it
+/// failed — there a fallback means "not known yet", not "empty", and a
+/// consumer that *acts* on the fallback (rather than just showing it) should
+/// wait for `hasValue`.
+///
+/// A mutation queued while [build] is still loading waits for it. If that
+/// load failed, the mutation retries the load first and reports an error
+/// without writing anything when it fails again: persisting an update on top
+/// of [initialValue] would overwrite whatever is actually stored.
 ///
 /// The notifier assumes it is the only writer of its key within this
 /// isolate. A rebuild keeps the value in memory instead of re-reading

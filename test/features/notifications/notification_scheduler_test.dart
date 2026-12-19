@@ -21,6 +21,18 @@ final _testOffsetProvider = NotifierProvider<_TestOffset, int>(
   _TestOffset.new,
 );
 
+class _TestCandidates extends Notifier<List<FlashEvent>?> {
+  @override
+  List<FlashEvent>? build() => null;
+
+  // See `_TestOffset.change`.
+  // ignore: use_setters_to_change_properties
+  void change(List<FlashEvent>? value) => state = value;
+}
+
+final _testCandidatesProvider =
+    NotifierProvider<_TestCandidates, List<FlashEvent>?>(_TestCandidates.new);
+
 class _RecordingService extends NotificationService {
   _RecordingService() : super(FlutterLocalNotificationsPlugin());
 
@@ -204,6 +216,94 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump();
     expect(service.rescheduled, hasLength(2)); // done: no more retries
+  });
+
+  group('while the candidate events are not known yet (#29)', () {
+    Future<ProviderContainer> pump(
+      WidgetTester tester,
+      _RecordingService service,
+    ) async {
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        ProviderScope(
+          key: key,
+          overrides: [
+            notificationServiceProvider.overrideWithValue(service),
+            notificationCandidateEventsProvider.overrideWith(
+              (ref) => ref.watch(_testCandidatesProvider),
+            ),
+          ],
+          child: const MaterialApp(
+            home: NotificationScheduler(child: SizedBox()),
+          ),
+        ),
+      );
+      await tester.pump();
+      return ProviderScope.containerOf(
+        tester.element(find.byType(NotificationScheduler)),
+      );
+    }
+
+    testWidgets(
+      'nothing is rescheduled, so registered ones are not cancelled',
+      (
+        tester,
+      ) async {
+        final service = _RecordingService();
+        await pump(tester, service);
+
+        expect(service.rescheduled, isEmpty);
+      },
+    );
+
+    testWidgets('the first known list is registered once it arrives', (
+      tester,
+    ) async {
+      final service = _RecordingService();
+      final container = await pump(tester, service);
+      final event = FlashEvent(
+        id: 'target:t1:1',
+        instant: DateTime.now().add(const Duration(hours: 1)),
+        label: '指定時刻',
+      );
+
+      container.read(_testCandidatesProvider.notifier).change([event]);
+      await tester.pump();
+
+      expect(service.rescheduled, [
+        [event],
+      ]);
+    });
+
+    testWidgets('leaving the foreground does not wipe them, and the restore '
+        'is kept pending until the list is known', (tester) async {
+      final service = _RecordingService();
+      final container = await pump(tester, service);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(service.rescheduled, isEmpty);
+
+      final event = FlashEvent(
+        id: 'target:t1:1',
+        instant: DateTime.now().add(const Duration(hours: 1)),
+        label: '指定時刻',
+      );
+      container.read(_testCandidatesProvider.notifier).change([event]);
+      await tester.pump();
+      service.rescheduled.clear();
+      service.suppressed = false;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+
+      // The pending restore ran now that the list is known. It may overlap
+      // with the reschedule the arrival itself triggers; what matters is that
+      // every pass carried the real list, never an empty one.
+      expect(service.rescheduled, isNotEmpty);
+      expect(service.rescheduled, everyElement([event]));
+    });
   });
 
   testWidgets('hidden then paused reschedule only once', (tester) async {

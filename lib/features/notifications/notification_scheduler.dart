@@ -78,9 +78,9 @@ class _NotificationSchedulerState extends ConsumerState<NotificationScheduler>
     try {
       while (_restorePending) {
         _restorePending = false;
-        final ok = await _reschedule(
-          ref.read(notificationCandidateEventsProvider),
-        );
+        final events = ref.read(notificationCandidateEventsProvider);
+        // Not loaded yet: nothing to restore from, so try again later.
+        final ok = events != null && await _reschedule(events);
         if (!ok) {
           _restorePending = true; // retried on the next trip to background
           break;
@@ -104,10 +104,12 @@ class _NotificationSchedulerState extends ConsumerState<NotificationScheduler>
       // it already is by the time init finishes, rather than relying on a
       // source provider happening to still be mid-load.
       final offsetMs = ref.read(ntpOffsetMsProvider);
-      await service.rescheduleAll(
-        ref.read(notificationCandidateEventsProvider),
-        ntpOffsetMs: offsetMs,
-      );
+      // Not loaded yet (null): the listener in build() schedules once the
+      // sources arrive, and cancelling what is registered for an empty
+      // list in the meantime would lose it.
+      final events = ref.read(notificationCandidateEventsProvider);
+      if (events == null) return;
+      await service.rescheduleAll(events, ntpOffsetMs: offsetMs);
       _appliedOffsetMs = offsetMs;
     } on Exception catch (e) {
       debugPrint('NotificationScheduler: failed to initialize: $e');
@@ -117,7 +119,7 @@ class _NotificationSchedulerState extends ConsumerState<NotificationScheduler>
   @override
   Widget build(BuildContext context) {
     ref.listen(notificationCandidateEventsProvider, (previous, next) {
-      unawaited(_reschedule(next));
+      if (next != null) unawaited(_reschedule(next));
     });
     // The alarms are registered by the device clock, shifted by the offset:
     // the first sync lands a few seconds after launch, and a later one can
@@ -128,7 +130,8 @@ class _NotificationSchedulerState extends ConsumerState<NotificationScheduler>
       if ((next - _appliedOffsetMs).abs() < _offsetRescheduleThresholdMs) {
         return;
       }
-      unawaited(_reschedule(ref.read(notificationCandidateEventsProvider)));
+      final events = ref.read(notificationCandidateEventsProvider);
+      if (events != null) unawaited(_reschedule(events));
     });
     return widget.child;
   }

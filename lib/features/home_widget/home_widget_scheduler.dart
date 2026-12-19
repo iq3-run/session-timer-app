@@ -8,9 +8,11 @@ import 'package:session_timer/features/home_widget/home_widget_sync_service.dart
 import 'package:session_timer/features/home_widget/next_time_target.dart';
 import 'package:session_timer/features/home_widget/schedule_widget_rows.dart';
 import 'package:session_timer/features/schedule/session_chain.dart';
+import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/stopwatch/stopwatch_controller.dart';
 import 'package:session_timer/features/stopwatch/stopwatch_state.dart';
 import 'package:session_timer/features/targets/time_target.dart';
+import 'package:session_timer/features/targets/time_targets_controller.dart';
 import 'package:session_timer/features/timer/timer_controller.dart';
 import 'package:session_timer/features/timer/timer_state.dart';
 
@@ -73,6 +75,20 @@ class _HomeWidgetSchedulerState extends ConsumerState<HomeWidgetScheduler>
     ref.listen(nextTimeTargetProvider, (previous, next) {
       unawaited(_syncNextTarget(next, ref.read(ntpOffsetMsProvider)));
     });
+    // "No next target" only means something once the list has loaded, so
+    // nothing is pushed before then (see `_syncNextTarget`); push once it has.
+    ref.listen(timeTargetsControllerProvider.select((a) => a.hasValue), (
+      previous,
+      loaded,
+    ) {
+      if (!loaded) return;
+      unawaited(
+        _syncNextTarget(
+          ref.read(nextTimeTargetProvider),
+          ref.read(ntpOffsetMsProvider),
+        ),
+      );
+    });
     ref.listen(completionTimeControllerProvider, (previous, next) {
       unawaited(
         _syncCompletion(next.value?.targetTime, ref.read(ntpOffsetMsProvider)),
@@ -85,6 +101,13 @@ class _HomeWidgetSchedulerState extends ConsumerState<HomeWidgetScheduler>
     });
     ref.listen(scheduleWidgetRowsProvider, (previous, next) {
       unawaited(_syncSchedule(next));
+    });
+    ref.listen(sessionEventControllerProvider.select((a) => a.hasValue), (
+      previous,
+      loaded,
+    ) {
+      if (!loaded) return;
+      unawaited(_syncSchedule(ref.read(scheduleWidgetRowsProvider)));
     });
     // The NTP offset itself changing (a resync) means every already-synced
     // widget's Chronometer base is now stale relative to the app's
@@ -124,7 +147,10 @@ class _HomeWidgetSchedulerState extends ConsumerState<HomeWidgetScheduler>
     }
   }
 
+  /// Not pushed while the target list is still loading (or failed to load):
+  /// the widget would be blanked as if there were no target.
   Future<void> _syncNextTarget(TimeTarget? target, int ntpOffsetMs) async {
+    if (!ref.read(timeTargetsControllerProvider).hasValue) return;
     try {
       await ref
           .read(homeWidgetSyncServiceProvider)
@@ -134,7 +160,10 @@ class _HomeWidgetSchedulerState extends ConsumerState<HomeWidgetScheduler>
     }
   }
 
+  /// Not pushed before the completion time has loaded: a null target here
+  /// means "none set" and would clear the widget.
   Future<void> _syncCompletion(DateTime? target, int ntpOffsetMs) async {
+    if (!ref.read(completionTimeControllerProvider).hasValue) return;
     try {
       await ref
           .read(homeWidgetSyncServiceProvider)
@@ -155,7 +184,10 @@ class _HomeWidgetSchedulerState extends ConsumerState<HomeWidgetScheduler>
     }
   }
 
+  /// Not pushed before the schedule has loaded: the widget would be emptied
+  /// as if no sessions were registered.
   Future<void> _syncSchedule(List<ScheduleRow> rows) async {
+    if (!ref.read(sessionEventControllerProvider).hasValue) return;
     try {
       await ref.read(homeWidgetSyncServiceProvider).syncSchedule(rows);
     } on Exception catch (e) {

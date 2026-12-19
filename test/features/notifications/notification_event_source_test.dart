@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:session_timer/features/completion/completion_time_controller.dart';
@@ -16,6 +18,18 @@ class _FixedCompletionController extends CompletionTimeController {
   final CompletionTimeState _value;
   @override
   Future<CompletionTimeState> build() async => _value;
+}
+
+class _PendingCompletionController extends CompletionTimeController {
+  _PendingCompletionController(this._future);
+  final Future<CompletionTimeState> _future;
+  @override
+  Future<CompletionTimeState> build() => _future;
+}
+
+class _ThrowingTargetsController extends TimeTargetsController {
+  @override
+  Future<List<TimeTarget>> build() async => throw StateError('load failed');
 }
 
 class _FixedTargetsController extends TimeTargetsController {
@@ -87,7 +101,7 @@ void main() {
       await container.read(flashPointsControllerProvider.future);
 
       final actual = container
-          .read(notificationCandidateEventsProvider)
+          .read(notificationCandidateEventsProvider)!
           .map((e) => e.id)
           .toSet();
       final expected = [
@@ -167,7 +181,7 @@ void main() {
       await container.read(flashPointsControllerProvider.future);
 
       final ids = container
-          .read(notificationCandidateEventsProvider)
+          .read(notificationCandidateEventsProvider)!
           .map((e) => e.id)
           .toSet();
       final epoch = completionTarget.millisecondsSinceEpoch;
@@ -177,4 +191,67 @@ void main() {
       expect(ids, contains('completion:$epoch:3'));
     },
   );
+
+  group('while a source has no value yet', () {
+    ProviderContainer build({
+      Completer<CompletionTimeState>? completion,
+      bool targetsThrow = false,
+    }) {
+      final container = ProviderContainer(
+        overrides: [
+          completionTimeControllerProvider.overrideWith(
+            () => completion == null
+                ? _FixedCompletionController(const CompletionTimeState())
+                : _PendingCompletionController(completion.future),
+          ),
+          timeTargetsControllerProvider.overrideWith(
+            () => targetsThrow
+                ? _ThrowingTargetsController()
+                : _FixedTargetsController(const []),
+          ),
+          timerControllerProvider.overrideWith(
+            () => _FixedTimerController(const TimerState()),
+          ),
+          flashPointsControllerProvider.overrideWith(
+            () => _FixedFlashPointsController(
+              _allEnabled(defaultCompletionFlashPointsMinutes),
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    test('is null (not empty) while a source is still loading', () async {
+      final gate = Completer<CompletionTimeState>();
+      // Keep the provider alive so it recomputes as sources resolve.
+      final container = build(completion: gate)
+        ..listen(notificationCandidateEventsProvider, (_, _) {});
+      await container.read(timeTargetsControllerProvider.future);
+      await container.read(timerControllerProvider.future);
+      await container.read(flashPointsControllerProvider.future);
+
+      expect(container.read(notificationCandidateEventsProvider), isNull);
+
+      gate.complete(const CompletionTimeState());
+      await container.read(completionTimeControllerProvider.future);
+
+      expect(container.read(notificationCandidateEventsProvider), isEmpty);
+    });
+
+    test('stays null when a source failed its first load', () async {
+      final container = build(targetsThrow: true)
+        ..listen(notificationCandidateEventsProvider, (_, _) {});
+      await expectLater(
+        container.read(timeTargetsControllerProvider.future),
+        throwsA(isA<StateError>()),
+      );
+      await container.read(completionTimeControllerProvider.future);
+      await container.read(timerControllerProvider.future);
+      await container.read(flashPointsControllerProvider.future);
+
+      expect(container.read(notificationCandidateEventsProvider), isNull);
+    });
+  });
 }

@@ -158,6 +158,37 @@ void main() {
     expect(state.error.toString(), contains('could not persist $_key'));
   });
 
+  test('a failed persist keeps the last good value readable', () async {
+    final container = makeContainer();
+    final notifier = container.read(_counterProvider.notifier);
+    await notifier.add(3);
+
+    _nextWrite = _Write.reportsFailure;
+    await notifier.add(1);
+
+    // Consumers that fall back with `.value ?? default` therefore never see
+    // the default after a save failure; only a missing first load does.
+    final state = container.read(_counterProvider);
+    expect(state.hasError, isTrue);
+    expect(state.hasValue, isTrue);
+    expect(state.value, 3);
+  });
+
+  test('a failed initial load has no value to fall back on', () async {
+    SharedPreferences.setMockInitialValues({_key: 10});
+    _loadThrows = true;
+    final container = makeContainer();
+    await expectLater(
+      container.read(_counterProvider.future),
+      throwsStateError,
+    );
+
+    final state = container.read(_counterProvider);
+    expect(state.hasError, isTrue);
+    expect(state.hasValue, isFalse);
+    expect(state.value, isNull);
+  });
+
   test(
     'an error thrown by the update goes to the caller, not to state',
     () async {
