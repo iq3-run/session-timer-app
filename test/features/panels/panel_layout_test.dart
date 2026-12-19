@@ -177,13 +177,123 @@ void main() {
       }
     });
 
-    test('every kind appears once in each default', () {
+    test('every kind but the analog clock appears once in each default', () {
+      final expected = PanelKind.values.toSet()..remove(PanelKind.analogClock);
       for (final layout in [defaultPortraitLayout, defaultLandscapeLayout]) {
+        final kinds = [for (final p in layout.placements) p.kind];
+        expect(kinds.toSet(), expected);
+        expect(kinds, hasLength(expected.length));
+      }
+    });
+
+    test('the analog layouts swap the digital clock for the dial', () {
+      final expected = PanelKind.values.toSet()..remove(PanelKind.clock);
+      for (final layout in [
+        defaultPortraitAnalogLayout,
+        defaultLandscapeAnalogLayout,
+      ]) {
+        final kinds = [for (final p in layout.placements) p.kind];
+        expect(kinds.toSet(), expected);
+        expect(kinds, hasLength(expected.length));
+        expect(layout.isValid, isTrue);
+      }
+    });
+  });
+
+  group('resolvePanelLayout', () {
+    const custom = PanelLayout(
+      columns: 1,
+      rows: 1,
+      placements: [
+        PanelPlacement(
+          id: 1,
+          kind: PanelKind.timer,
+          col: 0,
+          row: 0,
+          colSpan: 1,
+          rowSpan: 1,
+        ),
+      ],
+    );
+
+    test('keeps the stored layout while the analog clock is off', () {
+      for (final orientation in PanelOrientation.values) {
+        final stored = defaultPanelLayouts.of(orientation);
         expect(
-          {for (final p in layout.placements) p.kind},
-          PanelKind.values.toSet(),
+          resolvePanelLayout(
+            stored: stored,
+            orientation: orientation,
+            analogClock: false,
+          ),
+          same(stored),
         );
       }
+    });
+
+    test('swaps a still-default layout for the analog one when on', () {
+      expect(
+        resolvePanelLayout(
+          stored: defaultPortraitLayout,
+          orientation: PanelOrientation.portrait,
+          analogClock: true,
+        ),
+        same(defaultPortraitAnalogLayout),
+      );
+      expect(
+        resolvePanelLayout(
+          stored: defaultLandscapeLayout,
+          orientation: PanelOrientation.landscape,
+          analogClock: true,
+        ),
+        same(defaultLandscapeAnalogLayout),
+      );
+    });
+
+    test('a default layout read back from storage still counts as default', () {
+      for (final orientation in PanelOrientation.values) {
+        final original = defaultPanelLayouts.of(orientation);
+        final readBack = PanelLayout.tryFromJson(original.toJson())!;
+        expect(identical(readBack, original), isFalse);
+
+        final resolved = resolvePanelLayout(
+          stored: readBack,
+          orientation: orientation,
+          analogClock: true,
+        );
+
+        expect(resolved, isNot(same(readBack)));
+        expect(
+          resolved,
+          same(switch (orientation) {
+            PanelOrientation.portrait => defaultPortraitAnalogLayout,
+            PanelOrientation.landscape => defaultLandscapeAnalogLayout,
+          }),
+        );
+      }
+    });
+
+    test('keeps a layout the user changed, even with the analog clock on', () {
+      for (final orientation in PanelOrientation.values) {
+        expect(
+          resolvePanelLayout(
+            stored: custom,
+            orientation: orientation,
+            analogClock: true,
+          ),
+          same(custom),
+        );
+      }
+    });
+
+    test('does not mix up the orientations', () {
+      expect(
+        resolvePanelLayout(
+          stored: defaultLandscapeLayout,
+          orientation: PanelOrientation.portrait,
+          analogClock: true,
+        ),
+        same(defaultLandscapeLayout),
+      );
     });
   });
 

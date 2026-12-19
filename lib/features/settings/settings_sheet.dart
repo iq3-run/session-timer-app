@@ -2,10 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/clock/ntp_sync_controller.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
+import 'package:session_timer/features/analog_clock/analog_clock_controller.dart';
+import 'package:session_timer/features/analog_clock/analog_clock_settings.dart';
+import 'package:session_timer/features/analog_clock/dial_arcs.dart';
 import 'package:session_timer/features/auto_dim/auto_dim_settings.dart';
 import 'package:session_timer/features/auto_dim/auto_dim_settings_controller.dart';
 import 'package:session_timer/features/flash/flash_points_controller.dart';
 import 'package:session_timer/features/keep_screen_on/keep_screen_on_controller.dart';
+import 'package:session_timer/features/settings/analog_clock_settings_section.dart';
 import 'package:session_timer/features/settings/auto_dim_settings_section.dart';
 import 'package:session_timer/features/settings/flash_points_settings_section.dart';
 import 'package:session_timer/features/settings/keep_screen_on_settings_section.dart';
@@ -13,8 +17,8 @@ import 'package:session_timer/features/settings/ntp_sync_settings_section.dart';
 
 /// The settings sheet's shell, mirroring docs/session-timer.html's `#sheet`.
 /// Flash points (add/remove/flash-toggle/notify-toggle), the keep-screen-on
-/// switch, auto-dim and NTP sync are wired to their respective controllers
-/// (persisted). The prototype's
+/// switch, auto-dim, the analog clock and NTP sync are wired to their
+/// respective controllers (persisted). The prototype's
 /// "週末（マイルストーン）" section now lives in its own dedicated screen
 /// (`SessionScheduleScreen`, reachable from `ClockScreen`), not here.
 class SettingsSheet extends ConsumerStatefulWidget {
@@ -77,6 +81,14 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
         onDelayChanged: _setAutoDimDelay,
         onLeadChanged: _setAutoDimLead,
       ),
+      AnalogClockSettingsSection(
+        settings:
+            ref.watch(analogClockControllerProvider).value ??
+            const AnalogClockSettings(),
+        onEnabledChanged: _setAnalogEnabled,
+        onFilledChanged: _setAnalogFilled,
+        onColorChanged: _setAnalogColor,
+      ),
       NtpSyncSettingsSection(
         state: ref.watch(ntpSyncControllerProvider),
         onSync: _syncNtp,
@@ -105,6 +117,17 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
   void _setAutoDimLead(int seconds) => ref
       .read(autoDimSettingsControllerProvider.notifier)
       .setLeadSeconds(seconds);
+
+  void _setAnalogEnabled(bool enabled) => ref
+      .read(analogClockControllerProvider.notifier)
+      .setEnabled(enabled: enabled);
+
+  void _setAnalogFilled(DialSource source, {required bool filled}) => ref
+      .read(analogClockControllerProvider.notifier)
+      .setFilled(source, filled: filled);
+
+  void _setAnalogColor(DialSource source, int color) =>
+      ref.read(analogClockControllerProvider.notifier).setColor(source, color);
 
   void _syncNtp(String host) =>
       ref.read(ntpSyncControllerProvider.notifier).syncNow(host);

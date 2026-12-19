@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:session_timer/features/analog_clock/analog_clock_controller.dart';
 import 'package:session_timer/features/panels/default_panel_layouts.dart';
 import 'package:session_timer/features/panels/panel_kind.dart';
 import 'package:session_timer/features/panels/panel_layout.dart';
@@ -28,7 +29,13 @@ class PanelGrid extends ConsumerWidget {
     };
     final layouts =
         ref.watch(panelLayoutsControllerProvider).value ?? defaultPanelLayouts;
-    final layout = layouts.of(orientation);
+    final analogClock =
+        ref.watch(analogClockControllerProvider).value?.enabled ?? false;
+    final layout = resolvePanelLayout(
+      stored: layouts.of(orientation),
+      orientation: orientation,
+      analogClock: analogClock,
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
