@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/clock/ntp_sync_controller.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
+import 'package:session_timer/features/keep_screen_on/keep_screen_on_controller.dart';
 import 'package:session_timer/features/settings/settings_gear_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
@@ -186,6 +187,36 @@ void main() {
         handle.dispose();
       },
     );
+
+    testWidgets('keep-screen-on switch starts ON and can be turned off', (
+      tester,
+    ) async {
+      await _pumpAndOpenSheet(tester);
+      final toggle = find.byKey(const Key('keepScreenOnToggle'));
+
+      expect(tester.widget<Switch>(toggle).value, isTrue);
+
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<Switch>(toggle).value, isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(keepScreenOnKey), isFalse);
+    });
+
+    testWidgets('keep-screen-on switch exposes its label to screen readers', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await _pumpAndOpenSheet(tester);
+
+      final semantics = tester.getSemantics(
+        find.byKey(const Key('keepScreenOnToggle')),
+      );
+
+      expect(semantics.label, contains('画面を消灯しない'));
+      handle.dispose();
+    });
 
     testWidgets('ntp server field defaults to NICT', (tester) async {
       await _pumpAndOpenSheet(tester);

@@ -3,12 +3,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/clock/ntp_sync_controller.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
 import 'package:session_timer/features/flash/flash_points_controller.dart';
+import 'package:session_timer/features/keep_screen_on/keep_screen_on_controller.dart';
 import 'package:session_timer/features/settings/flash_points_settings_section.dart';
+import 'package:session_timer/features/settings/keep_screen_on_settings_section.dart';
 import 'package:session_timer/features/settings/ntp_sync_settings_section.dart';
 
 /// The settings sheet's shell, mirroring docs/session-timer.html's `#sheet`.
-/// Flash points (add/remove/flash-toggle/notify-toggle) and NTP sync are
-/// wired to their respective controllers (persisted). The prototype's
+/// Flash points (add/remove/flash-toggle/notify-toggle), the keep-screen-on
+/// switch and NTP sync are wired to their respective controllers
+/// (persisted). The prototype's
 /// "週末（マイルストーン）" section now lives in its own dedicated screen
 /// (`SessionScheduleScreen`, reachable from `ClockScreen`), not here.
 class SettingsSheet extends ConsumerStatefulWidget {
@@ -57,6 +60,12 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
         onToggleFlash: _setFlashEnabled,
         onToggleNotify: _setNotifyEnabled,
       ),
+      KeepScreenOnSettingsSection(
+        value:
+            ref.watch(keepScreenOnControllerProvider).value ??
+            defaultKeepScreenOn,
+        onChanged: _setKeepScreenOn,
+      ),
       NtpSyncSettingsSection(
         state: ref.watch(ntpSyncControllerProvider),
         onSync: _syncNtp,
@@ -69,6 +78,10 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
       ),
     ];
   }
+
+  void _setKeepScreenOn(bool enabled) => ref
+      .read(keepScreenOnControllerProvider.notifier)
+      .setEnabled(enabled: enabled);
 
   void _syncNtp(String host) =>
       ref.read(ntpSyncControllerProvider.notifier).syncNow(host);
