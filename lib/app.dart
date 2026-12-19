@@ -5,6 +5,7 @@ import 'package:session_timer/features/auto_dim/auto_dim_scheduler.dart';
 import 'package:session_timer/features/clock/clock_screen.dart';
 import 'package:session_timer/features/home_widget/home_widget_scheduler.dart';
 import 'package:session_timer/features/keep_screen_on/keep_screen_on_scheduler.dart';
+import 'package:session_timer/features/line_unread/line_unread_scheduler.dart';
 import 'package:session_timer/features/notifications/notification_scheduler.dart';
 
 class SessionTimerApp extends StatelessWidget {
@@ -24,7 +25,9 @@ class SessionTimerApp extends StatelessWidget {
       ),
       home: const NotificationScheduler(
         child: HomeWidgetScheduler(
-          child: KeepScreenOnScheduler(child: ClockScreen()),
+          child: KeepScreenOnScheduler(
+            child: LineUnreadScheduler(child: ClockScreen()),
+          ),
         ),
       ),
     );

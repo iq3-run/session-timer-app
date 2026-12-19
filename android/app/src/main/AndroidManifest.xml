@@ -13,6 +13,14 @@
          13+ requires the user to grant this explicitly; the app falls
          back to inexact scheduling when it isn't granted. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <!-- Guards the link to the LINE unread add-on (addons/line-unread/, #132). This
+         app defines the permission and the add-on's service requires it, so only an app
+         signed with this app's key can bind to that service. The add-on is installed
+         after this app. -->
+    <permission
+        android:name="com.iq3run.session_timer.permission.PANEL_DATA"
+        android:protectionLevel="signature"/>
+    <uses-permission android:name="com.iq3run.session_timer.permission.PANEL_DATA"/>
     <application
         android:label="session_timer"
         android:name="${applicationName}"
@@ -162,6 +170,8 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- Android 11+ hides other apps. Needed to see and bind to the LINE unread add-on. -->
+        <package android:name="com.iq3run.session_timer.addon.line"/>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
