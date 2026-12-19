@@ -120,13 +120,13 @@ abstract class MutationQueueNotifier<T> extends AsyncNotifier<T> {
       _queue.run(() => _mutateNow(update));
 
   /// Re-reads the stored value and publishes it, for when something outside
-  /// this notifier (e.g. a home-widget button handled in another isolate with
-  /// its own `SharedPreferences` cache) changed it. Queued behind running
-  /// mutations so it can't race one. It reads through [loadInitial], so only
-  /// use it where that is a plain read. Failures are logged, not published:
-  /// callers fire this without awaiting it, and the value they already show
-  /// is still valid.
-  @protected
+  /// this notifier changed it: a home-widget button handled in another
+  /// isolate with its own `SharedPreferences` cache, or a settings import
+  /// that wrote the stored values directly. Queued behind running mutations
+  /// so it can't race one. It reads through [loadInitial], so it does what
+  /// an app restart would for this value — including any startup rules that
+  /// method applies. Failures are logged, not published: callers fire this
+  /// without awaiting it, and the value they already show is still valid.
   Future<void> reloadFromStorage() => _queue.run(_reloadNow);
 
   Future<void> _reloadNow() async {

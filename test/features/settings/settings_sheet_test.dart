@@ -71,6 +71,28 @@ void main() {
       expect(find.text('おまけ：週末（マイルストーン）'), findsNothing);
     });
 
+    testWidgets('has the export and import buttons, each opening its dialog', (
+      tester,
+    ) async {
+      await _pumpAndOpenSheet(tester);
+
+      await tester.tap(find.byKey(const Key('settingsExportButton')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('exportGroup_settings')), findsOneWidget);
+      expect(find.byKey(const Key('exportGroup_data')), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('閉じる'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('settingsImportButton')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('importTextField')), findsOneWidget);
+    });
+
     testWidgets('seeds the default 12 flash points on first launch', (
       tester,
     ) async {
