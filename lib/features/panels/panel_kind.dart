@@ -7,7 +7,8 @@ enum PanelKind {
   targets('targets', '指定時刻', scrollable: true),
   stopwatch('stopwatch', 'ストップウォッチ'),
   timer('timer', 'タイマー'),
-  flashPoints('flashPoints', 'フラッシュポイント');
+  flashPoints('flashPoints', 'フラッシュポイント'),
+  minutesLater('minutesLater', '○分後の時刻');
 
   const PanelKind(this.id, this.label, {this.scrollable = false});
 
