@@ -64,6 +64,16 @@ jobs:
       - name: Build debug APK
         run: flutter build apk --debug
 
+      # So a change can be tried on a device without building it locally.
+      # Debug-signed and large (~170 MB), so it is kept for a few days only.
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: session-timer-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 7
+          if-no-files-found: error
+
   build-ios:
     name: Build iOS (no codesign)
     runs-on: macos-latest
