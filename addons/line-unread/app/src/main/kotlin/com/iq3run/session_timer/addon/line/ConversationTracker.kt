@@ -1,0 +1,237 @@
+package com.iq3run.session_timer.addon.line
+
+/** What the listener service reads from one LINE notification. */
+data class NotificationEvent(
+    /** The system's key for the notification. */
+    val key: String,
+    /** The conversation this belongs to (LINE's chat id when present). */
+    val chatId: String,
+    /** The group's display name, when known. */
+    val title: String?,
+    val sender: String?,
+    val text: String?,
+    /** LINE's id of the newest message in the notification (`line.message.id`). */
+    val messageId: String?,
+    /** How many messages the notification itself carries. */
+    val messagesInNotification: Int,
+    val postedAtMs: Long,
+    /** True for a notification that was already showing when the listener connected. */
+    val fromSnapshot: Boolean,
+)
+
+/**
+ * One watched conversation as the panel shows it. [latestSender] and
+ * [latestText] are set only when the caller asked for the body.
+ */
+data class ConversationRow(
+    val chatId: String,
+    /** Null when this conversation has not been seen since the add-on started. */
+    val title: String?,
+    val count: Int,
+    /** True when messages from before the add-on saw the conversation may be missing. */
+    val countIsLowerBound: Boolean,
+    val latestSender: String?,
+    val latestText: String?,
+    val latestAtMs: Long?,
+)
+
+/** A conversation the user can choose to watch. */
+data class Candidate(val chatId: String, val title: String?, val count: Int)
+
+/**
+ * Counts the messages that arrived in each LINE conversation since its
+ * notification last disappeared.
+ *
+ * LINE keeps one notification per conversation and does not report an unread
+ * count (`android.conversationUnreadMessageCount` is always 0), so the count
+ * is built from what arrives: distinct `line.message.id` values, floored by
+ * the number of messages the notification itself carries. When the
+ * notification goes away and does not come back within [graceMs], the
+ * conversation is taken as read (or dismissed) and starts again from 0. LINE
+ * replaces a notification by removing and re-posting it, which is why the
+ * grace period exists.
+ *
+ * Everything is in memory. Time is passed in, and a reset is applied lazily,
+ * so there is no timer here and the class is easy to test.
+ */
+class ConversationTracker(
+    private val graceMs: Long = DEFAULT_GRACE_MS,
+    private val maxConversations: Int = DEFAULT_MAX_CONVERSATIONS,
+    private val maxSeenIds: Int = DEFAULT_MAX_SEEN_IDS,
+) {
+    private class Conversation(val chatId: String) {
+        var title: String? = null
+        var arrived = 0
+        var lowerBound = false
+        val seenIds = LinkedHashSet<String>()
+        val keys = HashSet<String>()
+        var notificationFloor = 0
+        var latestSender: String? = null
+        var latestText: String? = null
+        var latestAtMs: Long? = null
+        var lastSeenAtMs = 0L
+
+        /** When the last notification went away; null while one is showing. */
+        var removedAtMs: Long? = null
+
+        val isFresh: Boolean get() = arrived == 0 && seenIds.isEmpty()
+
+        fun clearMessages() {
+            arrived = 0
+            lowerBound = false
+            seenIds.clear()
+            notificationFloor = 0
+            latestSender = null
+            latestText = null
+            latestAtMs = null
+            removedAtMs = null
+        }
+
+        fun count(): Int {
+            val base = maxOf(arrived, notificationFloor)
+            return if (keys.isNotEmpty() || removedAtMs != null) maxOf(base, 1) else base
+        }
+    }
+
+    private val conversations = LinkedHashMap<String, Conversation>()
+    private val chatOfKey = HashMap<String, String>()
+
+    @Synchronized
+    fun onPosted(event: NotificationEvent, nowMs: Long) {
+        settle(nowMs)
+        val conv = conversations.getOrPut(event.chatId) { Conversation(event.chatId) }
+        if (!event.title.isNullOrBlank()) conv.title = event.title
+        conv.lastSeenAtMs = maxOf(conv.lastSeenAtMs, nowMs)
+        conv.removedAtMs = null
+        // The same notification can show up under another conversation id (the
+        // name changed, the id was missing once). Release it from the old one.
+        val previous = chatOfKey.put(event.key, event.chatId)
+        if (previous != null && previous != event.chatId) {
+            conversations[previous]?.let { old ->
+                old.keys.remove(event.key)
+                if (old.keys.isEmpty() && old.removedAtMs == null) old.removedAtMs = nowMs
+            }
+        }
+        conv.keys.add(event.key)
+
+        if (conv.isFresh && event.fromSnapshot) conv.lowerBound = true
+        conv.notificationFloor = event.messagesInNotification
+
+        val isNewMessage =
+            when {
+                event.messageId != null -> {
+                    val added = conv.seenIds.add(event.messageId)
+                    if (added) trimSeenIds(conv)
+                    added
+                }
+                // No id: a live post is a message, a snapshot only proves one exists.
+                event.fromSnapshot -> conv.arrived == 0
+                else -> true
+            }
+        if (isNewMessage) {
+            conv.arrived += 1
+            val latestAt = conv.latestAtMs
+            if (latestAt == null || event.postedAtMs >= latestAt) {
+                conv.latestSender = event.sender
+                conv.latestText = event.text
+                conv.latestAtMs = event.postedAtMs
+            }
+        }
+        // The notification carries more messages than were counted: some came before.
+        if (conv.notificationFloor > conv.arrived) conv.lowerBound = true
+        evictIfNeeded()
+    }
+
+    @Synchronized
+    fun onRemoved(key: String, nowMs: Long) {
+        settle(nowMs)
+        val chatId = chatOfKey.remove(key) ?: return
+        val conv = conversations[chatId] ?: return
+        conv.keys.remove(key)
+        if (conv.keys.isEmpty()) conv.removedAtMs = nowMs
+    }
+
+    /** One row per watched conversation, in the order given. */
+    @Synchronized
+    fun rows(chatIds: List<String>, includeBody: Boolean, nowMs: Long): List<ConversationRow> {
+        settle(nowMs)
+        return chatIds.map { id ->
+            val conv = conversations[id]
+            if (conv == null) {
+                ConversationRow(id, null, 0, false, null, null, null)
+            } else {
+                val count = conv.count()
+                ConversationRow(
+                    chatId = id,
+                    title = conv.title,
+                    count = count,
+                    countIsLowerBound = count > 0 && conv.lowerBound,
+                    latestSender = if (count > 0 && includeBody) conv.latestSender else null,
+                    latestText = if (count > 0 && includeBody) conv.latestText else null,
+                    latestAtMs = if (count > 0) conv.latestAtMs else null,
+                )
+            }
+        }
+    }
+
+    /** Conversations seen since the add-on started, newest first. */
+    @Synchronized
+    fun candidates(nowMs: Long): List<Candidate> {
+        settle(nowMs)
+        return conversations.values
+            .sortedByDescending { it.lastSeenAtMs }
+            .map { Candidate(it.chatId, it.title, it.count()) }
+    }
+
+    /**
+     * When [rows] next changes without a new event, or null if it will not.
+     * Read-only; a time at or before now means a reset is already due.
+     */
+    @Synchronized
+    fun nextChangeAt(): Long? {
+        return conversations.values.mapNotNull { c -> c.removedAtMs?.let { it + graceMs } }.minOrNull()
+    }
+
+    /** Applies any reset that is due, whatever else the caller reads. */
+    @Synchronized
+    fun expire(nowMs: Long) = settle(nowMs)
+
+    /** Forgets everything, e.g. when the listener is disconnected. */
+    @Synchronized
+    fun clear() {
+        conversations.clear()
+        chatOfKey.clear()
+    }
+
+    private fun settle(nowMs: Long) {
+        for (conv in conversations.values) {
+            val removedAt = conv.removedAtMs ?: continue
+            if (nowMs - removedAt >= graceMs) conv.clearMessages()
+        }
+    }
+
+    private fun trimSeenIds(conv: Conversation) {
+        while (conv.seenIds.size > maxSeenIds) {
+            val it = conv.seenIds.iterator()
+            it.next()
+            it.remove()
+        }
+    }
+
+    private fun evictIfNeeded() {
+        while (conversations.size > maxConversations) {
+            val victim =
+                conversations.values
+                    .filter { it.keys.isEmpty() }
+                    .minByOrNull { it.lastSeenAtMs }
+                    ?: return
+            conversations.remove(victim.chatId)
+        }
+    }
+
+    companion object {
+        const val DEFAULT_GRACE_MS = 1500L
+        const val DEFAULT_MAX_CONVERSATIONS = 200
+        const val DEFAULT_MAX_SEEN_IDS = 500
+    }
+}

@@ -1,0 +1,41 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Android 11+ hides other apps by default. Without this, checking the main
+         app's signature in PanelService would report an unknown package. -->
+    <queries>
+        <package android:name="com.iq3run.session_timer" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:label="セッションタイマー LINE 未読"
+        android:theme="@android:style/Theme.DeviceDefault.Light">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- The system binds to this once the user grants "notification
+             access". Nothing else can bind to it (BIND_NOTIFICATION_LISTENER_SERVICE). -->
+        <service
+            android:name=".ListenerService"
+            android:exported="true"
+            android:label="セッションタイマー LINE 未読"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- The session-timer app binds to this to read the counts. The permission is
+             defined by the main app with protectionLevel="signature", so only an app
+             signed with the same key can bind. -->
+        <service
+            android:name=".PanelService"
+            android:exported="true"
+            android:permission="com.iq3run.session_timer.permission.PANEL_DATA" />
+    </application>
+</manifest>
