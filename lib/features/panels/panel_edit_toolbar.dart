@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
 import 'package:session_timer/features/panels/default_panel_layouts.dart';
+import 'package:session_timer/features/panels/orientation_toggle_button.dart';
 import 'package:session_timer/features/panels/panel_edit_mode.dart';
 import 'package:session_timer/features/panels/panel_grid.dart';
 import 'package:session_timer/features/panels/panel_kind.dart';
@@ -60,6 +61,10 @@ class PanelEditToolbar extends ConsumerWidget {
               fontSize: 12,
             ),
           ),
+        ),
+        const SizedBox(
+          width: kMinInteractiveDimension,
+          child: OrientationToggleButton(),
         ),
         _ToolbarButton(
           key: const Key('panelAddButton'),

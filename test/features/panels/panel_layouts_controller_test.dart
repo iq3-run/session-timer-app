@@ -108,6 +108,105 @@ void main() {
       expect(layouts.portrait.toJson(), _custom.toJson());
     });
 
+    test(
+      'a version 1 landscape layout is widened and keeps its look',
+      () async {
+        // Version 1 had six landscape cells across: every panel doubles in
+        // columns and width, so it covers the same part of the screen.
+        SharedPreferences.setMockInitialValues({
+          panelLayoutsJsonKey: jsonEncode({
+            'version': 1,
+            'portrait': _custom.toJson(),
+            'landscape': _custom.toJson(),
+          }),
+        });
+        final container = _container();
+
+        final layouts = await container.read(
+          panelLayoutsControllerProvider.future,
+        );
+
+        expect(
+          layouts.portrait.toJson(),
+          _custom.toJson(),
+          reason: 'unchanged',
+        );
+        expect(layouts.landscape.columns, 4);
+        expect(layouts.landscape.rows, 2);
+        final p = layouts.landscape.placements.single;
+        expect((p.col, p.colSpan, p.row, p.rowSpan), (0, 4, 0, 2));
+      },
+    );
+
+    test(
+      'a version 1 landscape layout too wide to double is replaced',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          panelLayoutsJsonKey: jsonEncode({
+            'version': 1,
+            'landscape': {
+              'columns': maxPanelGridColumns,
+              'rows': 1,
+              'placements': [
+                {
+                  'id': 1,
+                  'kind': 'timer',
+                  'col': 0,
+                  'row': 0,
+                  'colSpan': maxPanelGridColumns,
+                  'rowSpan': 1,
+                },
+              ],
+            },
+          }),
+        });
+        final container = _container();
+
+        final layouts = await container.read(
+          panelLayoutsControllerProvider.future,
+        );
+
+        expect(layouts.landscape, same(defaultLandscapeLayout));
+      },
+    );
+
+    test('a widened layout is not widened again after it is saved', () async {
+      SharedPreferences.setMockInitialValues({
+        panelLayoutsJsonKey: jsonEncode({
+          'version': 1,
+          'landscape': _custom.toJson(),
+        }),
+      });
+      final first = _container();
+      await first.read(panelLayoutsControllerProvider.future);
+      // Any save writes the (widened) layouts back as the current version.
+      await first
+          .read(panelLayoutsControllerProvider.notifier)
+          .setLayout(PanelOrientation.portrait, _custom);
+
+      final second = _container();
+      final layouts = await second.read(panelLayoutsControllerProvider.future);
+
+      expect(layouts.landscape.columns, 4);
+      expect(layouts.landscape.placements.single.colSpan, 4);
+    });
+
+    test('a current landscape layout is read as it is', () async {
+      SharedPreferences.setMockInitialValues({
+        panelLayoutsJsonKey: jsonEncode({
+          'version': panelLayoutsVersion,
+          'landscape': _custom.toJson(),
+        }),
+      });
+      final container = _container();
+
+      final layouts = await container.read(
+        panelLayoutsControllerProvider.future,
+      );
+
+      expect(layouts.landscape.toJson(), _custom.toJson());
+    });
+
     test('setLayout ignores an empty layout', () async {
       SharedPreferences.setMockInitialValues({});
       final container = _container();

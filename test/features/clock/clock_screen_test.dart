@@ -45,6 +45,18 @@ void main() {
     });
   }
 
+  testWidgets('the orientation button is on the main screen and in editing', (
+    tester,
+  ) async {
+    await _pump(tester, const Size(390, 844));
+    expect(find.byKey(const Key('orientationToggleButton')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('panelEditButton')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('orientationToggleButton')), findsOneWidget);
+  });
+
   testWidgets('the edit button turns layout editing on and off', (
     tester,
   ) async {

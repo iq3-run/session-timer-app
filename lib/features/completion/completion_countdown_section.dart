@@ -22,6 +22,8 @@ class CompletionCountdownSection extends ConsumerWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () => _pickCompletionTime(context, ref, target),
       child: Stack(
+        // The body is as wide as its widest line: centre it in the panel.
+        alignment: Alignment.topCenter,
         children: [
           _CountdownBody(target: target),
           if (target != null)

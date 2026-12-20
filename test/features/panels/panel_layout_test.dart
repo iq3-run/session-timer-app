@@ -142,6 +142,58 @@ void main() {
     });
   });
 
+  group('PanelLayout.withDoubledColumns', () {
+    test('doubles the columns, cols and widths, leaving rows alone', () {
+      final doubled = defaultPortraitLayout.withDoubledColumns()!;
+      expect(doubled.columns, defaultPortraitLayout.columns * 2);
+      expect(doubled.rows, defaultPortraitLayout.rows);
+      for (final (i, p) in doubled.placements.indexed) {
+        final was = defaultPortraitLayout.placements[i];
+        expect((p.id, p.kind), (was.id, was.kind));
+        expect((p.col, p.colSpan), (was.col * 2, was.colSpan * 2));
+        expect((p.row, p.rowSpan), (was.row, was.rowSpan));
+      }
+      expect(doubled.isValid, isTrue);
+    });
+
+    test('is null when the grid would get too wide', () {
+      const wide = PanelLayout(
+        columns: maxPanelGridColumns,
+        rows: 1,
+        placements: [
+          PanelPlacement(
+            id: 1,
+            kind: PanelKind.timer,
+            col: 0,
+            row: 0,
+            colSpan: 1,
+            rowSpan: 1,
+          ),
+        ],
+      );
+      expect(wide.withDoubledColumns(), isNull);
+    });
+  });
+
+  group('landscape defaults', () {
+    test(
+      'are twelve cells across: three columns of panels, four cells wide',
+      () {
+        for (final layout in [
+          defaultLandscapeLayout,
+          defaultLandscapeAnalogLayout,
+        ]) {
+          expect(layout.columns, 12);
+          expect(
+            {for (final p in layout.placements) p.col},
+            {0, 4, 8},
+          );
+          expect({for (final p in layout.placements) p.colSpan}, {4});
+        }
+      },
+    );
+  });
+
   group('PanelLayout.isValid', () {
     test('is true for a good layout and for both defaults', () {
       expect(defaultPortraitLayout.isValid, isTrue);

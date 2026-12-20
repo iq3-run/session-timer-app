@@ -11,7 +11,9 @@ const panelLayoutsJsonKey = 'panel_layouts_json';
 
 /// Format of the stored JSON. Bump when the shape changes in a way an older
 /// reader would misread; stored data without one is read as this version.
-const panelLayoutsVersion = 1;
+///
+/// 2: the landscape grid is twice as wide (twelve cells across, not six).
+const panelLayoutsVersion = 2;
 
 final panelLayoutsControllerProvider =
     AsyncNotifierProvider<PanelLayoutsController, PanelLayouts>(
@@ -44,12 +46,17 @@ class PanelLayoutsController extends MutationQueueNotifier<PanelLayouts> {
     if (decoded is! Map<String, dynamic>) return defaultPanelLayouts;
     // A newer format than this version understands: don't half-read it.
     final version = decoded['version'];
-    if (version != null && version != panelLayoutsVersion) {
-      return defaultPanelLayouts;
+    final isCurrent = version == null || version == panelLayoutsVersion;
+    if (!isCurrent && version != 1) return defaultPanelLayouts;
+    var landscape = _read(decoded['landscape']);
+    if (landscape != null && !isCurrent) {
+      // Version 1 had half as many landscape cells across: widen it so every
+      // panel keeps the place and size it had.
+      landscape = landscape.withDoubledColumns();
     }
     return PanelLayouts(
       portrait: _read(decoded['portrait']) ?? defaultPortraitLayout,
-      landscape: _read(decoded['landscape']) ?? defaultLandscapeLayout,
+      landscape: landscape ?? defaultLandscapeLayout,
     );
   }
 
