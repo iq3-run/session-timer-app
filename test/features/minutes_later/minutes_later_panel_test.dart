@@ -216,7 +216,15 @@ void main() {
       expect(_label(tester), '11分後の時刻');
     });
 
-    testWidgets('dragging off the button ends the hold', (tester) async {
+    testWidgets('holding a preset still selects it', (tester) async {
+      await _pump(tester, now);
+      final gesture = await hold(tester, 'minutesLaterPreset60');
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_label(tester), '60分後の時刻');
+    });
+
+    testWidgets('a cancelled press ends the hold', (tester) async {
       await _pump(tester, now);
       final gesture = await hold(tester, 'minutesLaterPlus');
       await tester.pump();

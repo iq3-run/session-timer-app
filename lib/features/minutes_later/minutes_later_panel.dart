@@ -176,8 +176,10 @@ class _StepButtonState extends State<_StepButton> {
         onLongPressStart: widget.onHoldStep == null
             ? null
             : (_) => _startHold(),
-        onLongPressEnd: (_) => _stopHold(),
-        onLongPressCancel: _stopHold,
+        // Only a button that repeats registers a long press at all, so a
+        // long press on a preset still counts as a tap.
+        onLongPressEnd: widget.onHoldStep == null ? null : (_) => _stopHold(),
+        onLongPressCancel: widget.onHoldStep == null ? null : _stopHold,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
           child: Container(
