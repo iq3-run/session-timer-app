@@ -18,4 +18,35 @@ void main() {
       const TimeOfDay(hour: 9, minute: 30),
     );
   });
+
+  testWidgets(
+    'the duration dialog closes without a disposed-controller error',
+    (
+      tester,
+    ) async {
+      int? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => result = await promptSessionDuration(
+                context,
+                startMinutes: 9 * 60,
+              ),
+              child: const Text('go'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('所要時間で指定（デフォルト3.5時間）'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '2');
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(result, 120);
+    },
+  );
 }
