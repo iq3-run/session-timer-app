@@ -29,7 +29,11 @@ import io.flutter.plugin.common.MethodChannel
 class LineUnreadBridge(private val context: Context) :
     MethodChannel.MethodCallHandler,
     EventChannel.StreamHandler {
-    private class Registration(val chatIds: List<String>, val includeBody: Boolean)
+    private class Registration(
+        val chatIds: List<String>,
+        val includeBody: Boolean,
+        val messageLimit: Int,
+    )
 
     private val main = Handler(Looper.getMainLooper())
     private val inbox = Messenger(Handler(Looper.getMainLooper()) { handleReply(it) })
@@ -51,7 +55,8 @@ class LineUnreadBridge(private val context: Context) :
                 val ids = (call.argument<List<*>>("chatIds") ?: emptyList<Any>())
                     .filterIsInstance<String>()
                 val body = call.argument<Boolean>("includeBody") ?: false
-                connect(ids, body)
+                val limit = call.argument<Int>("messageLimit") ?: 1
+                connect(ids, body, limit)
                 result.success(null)
             }
             "disconnect" -> {
@@ -97,8 +102,9 @@ class LineUnreadBridge(private val context: Context) :
             false
         }
 
-    private fun connect(chatIds: List<String>, includeBody: Boolean) {
-        registration = Registration(chatIds.take(MAX_TARGETS), includeBody)
+    private fun connect(chatIds: List<String>, includeBody: Boolean, messageLimit: Int) {
+        registration =
+            Registration(chatIds.take(MAX_TARGETS), includeBody, messageLimit.coerceIn(1, MAX_MESSAGES))
         if (!isAddonInstalled()) {
             emitStatus(STATUS_ADDON_NOT_INSTALLED)
             return
@@ -217,6 +223,7 @@ class LineUnreadBridge(private val context: Context) :
             putInt(KEY_PROTOCOL, PROTOCOL_VERSION)
             putStringArray(KEY_CHAT_IDS, wanted.chatIds.toTypedArray())
             putBoolean(KEY_INCLUDE_BODY, wanted.includeBody)
+            putInt(KEY_MESSAGE_LIMIT, wanted.messageLimit)
         }
         send(MSG_REGISTER, data)
     }
@@ -287,6 +294,14 @@ class LineUnreadBridge(private val context: Context) :
             "latestSender" to row.getString(ROW_LATEST_SENDER),
             "latestText" to row.getString(ROW_LATEST_TEXT),
             "latestAtMs" to if (row.containsKey(ROW_LATEST_AT_MS)) row.getLong(ROW_LATEST_AT_MS) else null,
+            "messages" to bundleList(row, ROW_MESSAGES) { messageMap(it) },
+        )
+
+    private fun messageMap(message: Bundle): Map<String, Any?> =
+        mapOf(
+            "sender" to message.getString(MESSAGE_SENDER),
+            "text" to message.getString(MESSAGE_TEXT),
+            "atMs" to if (message.containsKey(MESSAGE_AT_MS)) message.getLong(MESSAGE_AT_MS) else null,
         )
 
     @Suppress("DEPRECATION")
@@ -314,8 +329,9 @@ class LineUnreadBridge(private val context: Context) :
         const val ADDON_PACKAGE = "com.iq3run.session_timer.addon.line"
         const val ADDON_SERVICE = "com.iq3run.session_timer.addon.line.PanelService"
 
-        const val PROTOCOL_VERSION = 1
+        const val PROTOCOL_VERSION = 2
         const val MAX_TARGETS = 3
+        const val MAX_MESSAGES = 20
         const val CANDIDATES_TIMEOUT_MS = 5000L
 
         // App -> add-on.
@@ -330,6 +346,7 @@ class LineUnreadBridge(private val context: Context) :
         const val KEY_PROTOCOL = "protocol"
         const val KEY_CHAT_IDS = "chatIds"
         const val KEY_INCLUDE_BODY = "includeBody"
+        const val KEY_MESSAGE_LIMIT = "messageLimit"
         const val KEY_STATUS = "status"
         const val KEY_ROWS = "rows"
         const val KEY_CANDIDATES = "candidates"
@@ -341,6 +358,11 @@ class LineUnreadBridge(private val context: Context) :
         const val ROW_LATEST_SENDER = "latestSender"
         const val ROW_LATEST_TEXT = "latestText"
         const val ROW_LATEST_AT_MS = "latestAtMs"
+        const val ROW_MESSAGES = "messages"
+
+        const val MESSAGE_SENDER = "sender"
+        const val MESSAGE_TEXT = "text"
+        const val MESSAGE_AT_MS = "atMs"
 
         // What Dart's LineUnreadSnapshot.fromMap understands.
         const val STATUS_NOT_CONNECTED = "notConnected"

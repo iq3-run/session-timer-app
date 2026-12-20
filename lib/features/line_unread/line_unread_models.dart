@@ -26,6 +26,45 @@ enum LineUnreadStatus {
   ready,
 }
 
+/// One message of a conversation, as the add-on reports it (only when the
+/// app asked for the body).
+@immutable
+class LineMessage {
+  const LineMessage({this.sender, this.text, this.at});
+
+  /// Null for anything that has neither a sender nor a text.
+  static LineMessage? fromMap(Map<Object?, Object?> map) {
+    final sender = _nonEmptyString(map['sender']);
+    final text = _nonEmptyString(map['text']);
+    if (sender == null && text == null) return null;
+    final at = map['atMs'];
+    return LineMessage(
+      sender: sender,
+      text: text,
+      at: at is int
+          ? DateTime.fromMillisecondsSinceEpoch(at, isUtc: true)
+          : null,
+    );
+  }
+
+  final String? sender;
+  final String? text;
+  final DateTime? at;
+
+  /// "Sender: text", or whichever of the two there is.
+  String get line => [?sender, ?text].join(': ');
+
+  @override
+  bool operator ==(Object other) =>
+      other is LineMessage &&
+      other.sender == sender &&
+      other.text == text &&
+      other.at == at;
+
+  @override
+  int get hashCode => Object.hash(sender, text, at);
+}
+
 /// One watched conversation, as the add-on reports it.
 @immutable
 class LineUnreadRow {
@@ -37,6 +76,7 @@ class LineUnreadRow {
     this.latestSender,
     this.latestText,
     this.latestAt,
+    this.messages = const [],
   });
 
   /// A missing or malformed field degrades to its default; a row with no
@@ -46,6 +86,7 @@ class LineUnreadRow {
     if (chatId is! String || chatId.isEmpty) return null;
     final count = map['count'];
     final at = map['latestAtMs'];
+    final rawMessages = map['messages'];
     return LineUnreadRow(
       chatId: chatId,
       title: _nonEmptyString(map['title']),
@@ -56,6 +97,11 @@ class LineUnreadRow {
       latestAt: at is int
           ? DateTime.fromMillisecondsSinceEpoch(at, isUtc: true)
           : null,
+      messages: [
+        if (rawMessages is List)
+          for (final item in rawMessages)
+            if (item is Map) ?LineMessage.fromMap(item),
+      ],
     );
   }
 
@@ -74,6 +120,10 @@ class LineUnreadRow {
   final String? latestText;
   final DateTime? latestAt;
 
+  /// The newest messages, oldest first. Only set when the app asked for the
+  /// body; how many the app asked for (the latest one, or all it can get).
+  final List<LineMessage> messages;
+
   @override
   bool operator ==(Object other) =>
       other is LineUnreadRow &&
@@ -83,7 +133,8 @@ class LineUnreadRow {
       other.countIsLowerBound == countIsLowerBound &&
       other.latestSender == latestSender &&
       other.latestText == latestText &&
-      other.latestAt == latestAt;
+      other.latestAt == latestAt &&
+      listEquals(other.messages, messages);
 
   @override
   int get hashCode => Object.hash(
@@ -94,6 +145,7 @@ class LineUnreadRow {
     latestSender,
     latestText,
     latestAt,
+    Object.hashAll(messages),
   );
 }
 
@@ -143,8 +195,10 @@ class LineUnreadSnapshot {
   ]);
 
   /// Whether any row carries a sender or text.
-  bool get hasBody =>
-      rows.any((r) => r.latestSender != null || r.latestText != null);
+  bool get hasBody => rows.any(
+    (r) =>
+        r.latestSender != null || r.latestText != null || r.messages.isNotEmpty,
+  );
 
   /// The row for [chatId], or null.
   LineUnreadRow? rowFor(String chatId) {

@@ -37,7 +37,18 @@ void main() {
     expect(calls.single.arguments, {
       'chatIds': ['a', 'b'],
       'includeBody': true,
+      'messageLimit': 1,
     });
+  });
+
+  test('connect sends how many messages to ask for', () async {
+    answer((_) => null);
+    await MethodChannelLineUnreadBridge().connect(
+      chatIds: ['a'],
+      includeBody: true,
+      messageLimit: 20,
+    );
+    expect(calls.single.arguments, containsPair('messageLimit', 20));
   });
 
   test('disconnect and isAddonInstalled call through', () async {

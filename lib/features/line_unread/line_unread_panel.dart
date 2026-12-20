@@ -41,7 +41,7 @@ class LineUnreadPanel extends ConsumerWidget {
                 chatId: chatId,
                 row: snapshot.rowFor(chatId),
                 knownName: names[chatId],
-                showBody: settings.includeBody,
+                settings: settings,
               )
           else
             Padding(
@@ -75,6 +75,30 @@ String lineUnreadStatusMessage(LineUnreadStatus status) => switch (status) {
   LineUnreadStatus.ready => '',
 };
 
+/// The message lines to show under a conversation: the newest one, or, with
+/// [LineBodyScope.all], every message the add-on sent, newest first (so the
+/// first lines, which are what fits without scrolling, are the latest).
+List<String> lineUnreadBodyLines(
+  LineUnreadRow? row,
+  LineUnreadSettings settings,
+) {
+  if (row == null) return const [];
+  // An add-on that sends only the latest sender and text (no list) still shows.
+  final messages = row.messages.isNotEmpty
+      ? row.messages
+      : [
+          if (row.latestSender != null || row.latestText != null)
+            LineMessage(sender: row.latestSender, text: row.latestText),
+        ];
+  final shown = settings.bodyScope == LineBodyScope.all
+      ? messages.reversed
+      : messages.reversed.take(1);
+  return [
+    for (final message in shown)
+      if (message.line.isNotEmpty) message.line,
+  ];
+}
+
 /// "約 3 件" / "3 件以上" / "なし".
 String lineUnreadCountText(LineUnreadRow? row) {
   if (row == null || row.count == 0) return 'なし';
@@ -86,25 +110,23 @@ class _ChatRow extends StatelessWidget {
     required this.chatId,
     required this.row,
     required this.knownName,
-    required this.showBody,
+    required this.settings,
     super.key,
   });
 
   final String chatId;
   final LineUnreadRow? row;
   final String? knownName;
-  final bool showBody;
+  final LineUnreadSettings settings;
 
   @override
   Widget build(BuildContext context) {
     final name = lineUnreadChatLabel(chatId, title: row?.title ?? knownName);
     final count = lineUnreadCountText(row);
-    final sender = row?.latestSender;
-    final text = row?.latestText;
-    final body = [
-      ?sender,
-      ?text,
-    ].join(': ');
+    final lines = settings.includeBody
+        ? lineUnreadBodyLines(row, settings)
+        : const <String>[];
+    final full = settings.longText == LineLongText.full;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
@@ -138,14 +160,22 @@ class _ChatRow extends StatelessWidget {
               ],
             ),
           ),
-          if (showBody && body.isNotEmpty)
-            Text(
-              body,
-              key: Key('lineUnreadBody_$chatId'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: SessionTimerTextStyles.label.copyWith(
-                color: SessionTimerColors.white,
+          for (final (i, line) in lines.indexed)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 2),
+              child: Text(
+                line,
+                key: Key(
+                  i == 0
+                      ? 'lineUnreadBody_$chatId'
+                      : 'lineUnreadBody_${chatId}_$i',
+                ),
+                // The panel scrolls, so the whole text can be shown.
+                maxLines: full ? null : 1,
+                overflow: full ? TextOverflow.visible : TextOverflow.ellipsis,
+                style: SessionTimerTextStyles.label.copyWith(
+                  color: SessionTimerColors.white,
+                ),
               ),
             ),
         ],

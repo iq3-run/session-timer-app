@@ -19,10 +19,12 @@ abstract interface class LineUnreadBridge {
   Future<bool> isAddonInstalled();
 
   /// Binds to the add-on (if not already) and registers [chatIds] (at most
-  /// three). Calling it again replaces the registration.
+  /// three). With [includeBody], each row carries up to [messageLimit] of the
+  /// newest messages. Calling it again replaces the registration.
   Future<void> connect({
     required List<String> chatIds,
     required bool includeBody,
+    int messageLimit = 1,
   });
 
   /// Unregisters and unbinds. Safe to call when not connected.
@@ -67,9 +69,11 @@ class MethodChannelLineUnreadBridge implements LineUnreadBridge {
   Future<void> connect({
     required List<String> chatIds,
     required bool includeBody,
+    int messageLimit = 1,
   }) => _method.invokeMethod<void>('connect', <String, Object>{
     'chatIds': chatIds,
     'includeBody': includeBody,
+    'messageLimit': messageLimit,
   });
 
   @override
@@ -102,6 +106,7 @@ class UnsupportedLineUnreadBridge implements LineUnreadBridge {
   Future<void> connect({
     required List<String> chatIds,
     required bool includeBody,
+    int messageLimit = 1,
   }) async {}
 
   @override

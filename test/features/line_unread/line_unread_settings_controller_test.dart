@@ -95,9 +95,51 @@ void main() {
       expect(jsonDecode(stored), {
         'chatIds': ['a', 'b'],
         'includeBody': false,
+        'bodyScope': 'latest',
+        'longText': 'truncate',
       });
     },
   );
+
+  test('the display choices default to the latest, cut to one line', () async {
+    final c = await _container();
+    await c.read(lineUnreadSettingsControllerProvider.future);
+    expect(_value(c).bodyScope, LineBodyScope.latest);
+    expect(_value(c).longText, LineLongText.truncate);
+    expect(_value(c).messageLimit, 1);
+  });
+
+  test('the display choices are saved and read back', () async {
+    final c = await _container();
+    final n = c.read(lineUnreadSettingsControllerProvider.notifier);
+    await n.setIncludeBody(includeBody: true);
+    await n.setBodyScope(LineBodyScope.all);
+    await n.setLongText(LineLongText.full);
+    expect(_value(c).messageLimit, maxLineUnreadMessages);
+
+    final prefs = await SharedPreferences.getInstance();
+    final again = LineUnreadSettings.fromJson(
+      jsonDecode(prefs.getString(lineUnreadSettingsJsonKey)!)
+          as Map<String, dynamic>,
+    );
+    expect(again.bodyScope, LineBodyScope.all);
+    expect(again.longText, LineLongText.full);
+  });
+
+  test('the whole list is only asked for while the body is on', () {
+    const off = LineUnreadSettings(bodyScope: LineBodyScope.all);
+    expect(off.messageLimit, 1);
+    expect(off.copyWith(includeBody: true).messageLimit, maxLineUnreadMessages);
+  });
+
+  test('an unknown display choice falls back to the default', () {
+    final s = LineUnreadSettings.fromJson(const {
+      'bodyScope': 'everything',
+      'longText': 7,
+    });
+    expect(s.bodyScope, LineBodyScope.latest);
+    expect(s.longText, LineLongText.truncate);
+  });
 
   test('the watched conversations are not part of the settings export', () {
     expect(

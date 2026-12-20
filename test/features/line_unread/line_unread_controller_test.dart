@@ -7,6 +7,7 @@ import 'package:session_timer/features/line_unread/line_unread_controller.dart';
 import 'package:session_timer/features/line_unread/line_unread_models.dart';
 import 'package:session_timer/features/line_unread/line_unread_names.dart';
 import 'package:session_timer/features/line_unread/line_unread_placement.dart';
+import 'package:session_timer/features/line_unread/line_unread_settings.dart';
 import 'package:session_timer/features/line_unread/line_unread_settings_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -90,6 +91,25 @@ void main() {
       expect(s.bridge.connects.single.includeBody, isTrue);
     },
   );
+
+  test('the add-on is asked for one message, or for all it kept', () async {
+    final s = await _setup(chats: [_a], includeBody: true);
+    _controller(s.container).activate();
+    await _settle();
+    expect(s.bridge.messageLimits, [1]);
+
+    await s.container
+        .read(lineUnreadSettingsControllerProvider.notifier)
+        .setBodyScope(LineBodyScope.all);
+    await _settle();
+    expect(s.bridge.messageLimits, [1, maxLineUnreadMessages]);
+
+    await s.container
+        .read(lineUnreadSettingsControllerProvider.notifier)
+        .setBodyScope(LineBodyScope.latest);
+    await _settle();
+    expect(s.bridge.messageLimits.last, 1);
+  });
 
   test('snapshots from the add-on become the state', () async {
     final s = await _setup(chats: [_a]);

@@ -13,6 +13,9 @@ class FakeLineUnreadBridge implements LineUnreadBridge {
 
   /// `connect` calls, in order: the chat ids and `includeBody` of each.
   final connects = <({List<String> chatIds, bool includeBody})>[];
+
+  /// The `messageLimit` of each `connect`, in the same order.
+  final messageLimits = <int>[];
   int disconnects = 0;
   Object? connectError;
 
@@ -39,7 +42,9 @@ class FakeLineUnreadBridge implements LineUnreadBridge {
   Future<void> connect({
     required List<String> chatIds,
     required bool includeBody,
+    int messageLimit = 1,
   }) async {
+    messageLimits.add(messageLimit);
     connects.add((chatIds: List.of(chatIds), includeBody: includeBody));
     order.add('connect');
     final error = connectError;
