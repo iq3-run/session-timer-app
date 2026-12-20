@@ -1,5 +1,8 @@
 package com.iq3run.session_timer.addon.line
 
+/** One message inside a notification (the notification carries a short list of them). */
+data class EventMessage(val sender: String?, val text: String?, val atMs: Long? = null)
+
 /** What the listener service reads from one LINE notification. */
 data class NotificationEvent(
     /** The system's key for the notification. */
@@ -17,6 +20,11 @@ data class NotificationEvent(
     val postedAtMs: Long,
     /** True for a notification that was already showing when the listener connected. */
     val fromSnapshot: Boolean,
+    /**
+     * The messages the notification carries, oldest first, when it lists them.
+     * Empty when it does not: then [sender] and [text] stand for the one message.
+     */
+    val messages: List<EventMessage> = emptyList(),
 )
 
 /**
@@ -234,16 +242,47 @@ class ConversationTracker(
         }
     }
 
-    /** Keeps a message for the panel, in memory only, within the size limits. */
+    /**
+     * Keeps the messages of [event] for the panel, in memory only, within the
+     * size limits. A notification lists its recent messages, so the ones
+     * already kept are not added again: the notification's list is matched
+     * against the end of what is kept, and only what follows the match is new.
+     * A message with neither a sender nor a text has nothing to show: it still
+     * counts, but is not kept. (The listener falls back to the notification's
+     * own line, so a sticker or an image normally has one.)
+     */
     private fun remember(conv: Conversation, event: NotificationEvent) {
-        // A message with neither a sender nor a text has nothing to show: it
-        // still counts, but is not kept. (The listener falls back to the
-        // notification's own line, so a sticker or an image normally has one.)
-        if (event.sender == null && event.text == null) return
-        conv.messages.addLast(
-            StoredMessage(event.sender, cut(event.text), event.postedAtMs),
-        )
-        while (conv.messages.size > maxMessages) conv.messages.removeFirst()
+        val listed =
+            event.messages.ifEmpty { listOf(EventMessage(event.sender, event.text, event.postedAtMs)) }
+        val incoming =
+            listed
+                .filter { it.sender != null || it.text != null }
+                .map { StoredMessage(it.sender, cut(it.text), it.atMs ?: event.postedAtMs) }
+        if (incoming.isEmpty()) return
+
+        val kept = conv.messages
+        var overlap = minOf(kept.size, incoming.size)
+        while (overlap > 0 && !endsWithPrefix(kept, incoming, overlap)) overlap -= 1
+        val fresh = incoming.drop(overlap)
+        if (fresh.isNotEmpty()) {
+            fresh.forEach { kept.addLast(it) }
+        } else if (event.messageId != null) {
+            // A message with a new id that looks like the one before it ("はい"
+            // twice) is still a new message.
+            kept.addLast(incoming.last())
+        }
+        while (kept.size > maxMessages) kept.removeFirst()
+    }
+
+    /** Whether the last [n] of [kept] say the same as the first [n] of [incoming]. */
+    private fun endsWithPrefix(kept: ArrayDeque<StoredMessage>, incoming: List<StoredMessage>, n: Int): Boolean {
+        val offset = kept.size - n
+        for (i in 0 until n) {
+            val a = kept[offset + i]
+            val b = incoming[i]
+            if (a.sender != b.sender || a.text != b.text) return false
+        }
+        return true
     }
 
     /** [text] cut to [maxTextChars], without leaving half of a surrogate pair. */

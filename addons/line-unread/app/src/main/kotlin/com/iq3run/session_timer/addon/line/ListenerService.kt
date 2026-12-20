@@ -64,28 +64,38 @@ class ListenerService : NotificationListenerService() {
             val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
             val name = conversationTitle?.takeIf { it.isNotBlank() } ?: subText?.takeIf { it.isNotBlank() }
             val chatId = extras.get(CHAT_ID_EXTRA)?.toString()?.takeIf { it.isNotBlank() } ?: name ?: sbn.key
-            val messages = MessageSummary.of(messagesOf(extras))
+            val listed = messagesOf(extras)
+            val messages = MessageSummary.of(listed.map { it.sender to it.text })
+            val fallbackText = messages.lastText ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
             return NotificationEvent(
                 key = sbn.key,
                 chatId = chatId,
                 title = name,
                 sender = messages.lastSender,
                 // A sticker or image has no text of its own; the notification's own line stands in.
-                text = messages.lastText ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+                text = fallbackText,
                 messageId = extras.get(MESSAGE_ID_EXTRA)?.toString()?.takeIf { it.isNotBlank() },
                 messagesInNotification = messages.count,
                 postedAtMs = sbn.postTime,
                 fromSnapshot = fromSnapshot,
+                // The newest entry stands in for its missing text the same way.
+                messages = listed.mapIndexed { i, m ->
+                    if (i == listed.lastIndex && m.text == null) m.copy(text = fallbackText) else m
+                },
             )
         }
 
         @Suppress("DEPRECATION")
-        private fun messagesOf(extras: Bundle): List<Pair<String?, String?>> {
+        private fun messagesOf(extras: Bundle): List<EventMessage> {
             val raw = extras.getParcelableArray(Notification.EXTRA_MESSAGES) ?: return emptyList()
             // Every message Bundle counts, whether or not it has text.
             return raw.mapNotNull { item ->
                 val bundle = item as? Bundle ?: return@mapNotNull null
-                bundle.getCharSequence("sender")?.toString() to bundle.getCharSequence("text")?.toString()
+                EventMessage(
+                    sender = bundle.getCharSequence("sender")?.toString(),
+                    text = bundle.getCharSequence("text")?.toString(),
+                    atMs = if (bundle.containsKey("time")) bundle.getLong("time").takeIf { it > 0 } else null,
+                )
             }
         }
     }

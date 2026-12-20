@@ -404,4 +404,77 @@ class ConversationTrackerTest {
         assertEquals("ab", row.messages.single().text)
         assertEquals("ab", row.latestText)
     }
+
+    // --- a notification that lists several messages ---
+
+    private fun listing(vararg texts: String, id: String? = "m", chat: String = "chat-a", snapshot: Boolean = false, at: Long = 1000) =
+        event(
+            chat = chat,
+            id = id,
+            text = texts.last(),
+            inNotification = texts.size,
+            at = at,
+            snapshot = snapshot,
+        ).copy(messages = texts.map { EventMessage("送信者", it) })
+
+    private fun texts(t: ConversationTracker, now: Long = 9000) =
+        t.rows(listOf("chat-a"), true, now, messageLimit = 20).single().messages.map { it.text }
+
+    @Test
+    fun `a notification that lists three messages keeps all three`() {
+        val t = tracker()
+        t.onPosted(listing("a", "b", "c", id = "m3"), 1000)
+        assertEquals(listOf("a", "b", "c"), texts(t))
+    }
+
+    @Test
+    fun `a notification already showing when the add-on connects keeps what it lists`() {
+        val t = tracker()
+        t.onPosted(listing("a", "b", "c", id = "m3", snapshot = true), 1000)
+        assertEquals(listOf("a", "b", "c"), texts(t))
+        // The count is still a lower bound: the three are all it knows of.
+        assertTrue(TrackerRow(t, 1000).countIsLowerBound)
+    }
+
+    @Test
+    fun `a newer notification adds only what follows what is kept`() {
+        val t = tracker()
+        t.onPosted(listing("a", "b", id = "m2"), 1000)
+        t.onPosted(listing("a", "b", "c", id = "m3"), 2000)
+        t.onPosted(listing("b", "c", "d", id = "m4"), 3000)
+        assertEquals(listOf("a", "b", "c", "d"), texts(t))
+    }
+
+    @Test
+    fun `a message with a new id that repeats the one before is still kept`() {
+        val t = tracker()
+        t.onPosted(listing("はい", id = "m1"), 1000)
+        t.onPosted(listing("はい", id = "m2"), 2000)
+        assertEquals(listOf("はい", "はい"), texts(t))
+    }
+
+    @Test
+    fun `a repost without an id does not add the same messages again`() {
+        val t = tracker()
+        t.onPosted(listing("a", "b", id = null), 1000)
+        t.onPosted(listing("a", "b", id = null), 1100)
+        assertEquals(listOf("a", "b"), texts(t))
+    }
+
+    @Test
+    fun `a listed message keeps its own time`() {
+        val t = tracker()
+        val e = event(id = "m2", text = "b", inNotification = 2, at = 5000)
+            .copy(messages = listOf(EventMessage("x", "a", 1111), EventMessage("x", "b", 2222)))
+        t.onPosted(e, 5000)
+        val row = t.rows(listOf("chat-a"), true, 5000, messageLimit = 20).single()
+        assertEquals(listOf(1111L, 2222L), row.messages.map { it.atMs })
+    }
+
+    @Test
+    fun `the list is still capped when a notification brings many messages`() {
+        val t = ConversationTracker(graceMs = grace, maxMessages = 3)
+        t.onPosted(listing("1", "2", "3", "4", "5", id = "m5"), 1000)
+        assertEquals(listOf("3", "4", "5"), texts(t))
+    }
 }
