@@ -89,7 +89,7 @@ class LineUnreadSettingsSheet extends ConsumerWidget {
                   style: TextStyle(color: SessionTimerColors.white),
                 ),
                 subtitle: const Text(
-                  '最新のメッセージの送信者と本文を出します（保存はされません）',
+                  'メッセージの送信者と本文を出します（保存はされません）',
                   style: SessionTimerTextStyles.label,
                 ),
                 value: settings.includeBody,
@@ -97,6 +97,37 @@ class LineUnreadSettingsSheet extends ConsumerWidget {
                   includeBody: value,
                 ),
               ),
+              if (settings.includeBody) ...[
+                _ChoiceRow<LineBodyScope>(
+                  key: const Key('lineUnreadBodyScope'),
+                  label: 'メッセージ',
+                  value: settings.bodyScope,
+                  options: const {
+                    LineBodyScope.latest: '最新だけ',
+                    LineBodyScope.all: 'すべて（新しい順）',
+                  },
+                  onChanged: controller.setBodyScope,
+                ),
+                _ChoiceRow<LineLongText>(
+                  key: const Key('lineUnreadLongText'),
+                  label: '長い文',
+                  value: settings.longText,
+                  options: const {
+                    LineLongText.truncate: '1 行に省略する',
+                    LineLongText.full: 'すべて出す',
+                  },
+                  onChanged: controller.setLongText,
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: Text(
+                    'すべて出すときは、パネルを上下にスクロールして読めます。'
+                    'アドオンが覚えているのは、会話ごとに最新の '
+                    '$maxLineUnreadMessages 件までで、通知が消えると忘れます。',
+                    style: SessionTimerTextStyles.label,
+                  ),
+                ),
+              ],
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: Text(
@@ -280,4 +311,43 @@ String lineUnreadCandidateErrorMessage(Object error) {
     }
   }
   return 'アドオンにつながりませんでした';
+}
+
+/// A labelled choice between a few options, shown as a segmented button.
+class _ChoiceRow<T> extends StatelessWidget {
+  const _ChoiceRow({
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    super.key,
+  });
+
+  final String label;
+  final T value;
+  final Map<T, String> options;
+  final void Function(T value) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(label, style: SessionTimerTextStyles.label),
+          const SizedBox(height: 4),
+          SegmentedButton<T>(
+            showSelectedIcon: false,
+            segments: [
+              for (final entry in options.entries)
+                ButtonSegment<T>(value: entry.key, label: Text(entry.value)),
+            ],
+            selected: {value},
+            onSelectionChanged: (selection) => onChanged(selection.first),
+          ),
+        ],
+      ),
+    );
+  }
 }

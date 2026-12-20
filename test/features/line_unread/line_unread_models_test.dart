@@ -118,4 +118,68 @@ void main() {
       expect(LineCandidate.fromMap({'title': 'T'}), isNull);
     });
   });
+
+  group('messages', () {
+    test('a row reads its message list, oldest first', () {
+      final row = LineUnreadRow.fromMap({
+        'chatId': 'a',
+        'messages': [
+          {'sender': 'x', 'text': 'one', 'atMs': 1000},
+          {'sender': 'y', 'text': 'two', 'atMs': 2000},
+        ],
+      })!;
+      expect(row.messages.map((m) => m.line), ['x: one', 'y: two']);
+      expect(row.messages.first.at, DateTime.utc(1970, 1, 1, 0, 0, 1));
+    });
+
+    test('a malformed or empty message is skipped, not fatal', () {
+      final row = LineUnreadRow.fromMap({
+        'chatId': 'a',
+        'messages': [
+          'nope',
+          {'sender': '', 'text': ''},
+          {'text': 'kept'},
+        ],
+      })!;
+      expect(row.messages.map((m) => m.line), ['kept']);
+    });
+
+    test('a row with no list has none', () {
+      expect(LineUnreadRow.fromMap({'chatId': 'a'})!.messages, isEmpty);
+    });
+
+    test('withoutBody drops the messages too, and hasBody sees them', () {
+      const snapshot = LineUnreadSnapshot(LineUnreadStatus.ready, [
+        LineUnreadRow(
+          chatId: 'a',
+          count: 2,
+          messages: [LineMessage(sender: 'x', text: 'one')],
+        ),
+      ]);
+      expect(snapshot.hasBody, isTrue);
+      final stripped = snapshot.withoutBody();
+      expect(stripped.hasBody, isFalse);
+      expect(stripped.rows.single.messages, isEmpty);
+      expect(stripped.rows.single.count, 2);
+    });
+
+    test('rows with different messages are different', () {
+      const a = LineUnreadRow(
+        chatId: 'a',
+        messages: [LineMessage(text: '1')],
+      );
+      const b = LineUnreadRow(
+        chatId: 'a',
+        messages: [LineMessage(text: '2')],
+      );
+      expect(a, isNot(b));
+      expect(
+        a,
+        const LineUnreadRow(
+          chatId: 'a',
+          messages: [LineMessage(text: '1')],
+        ),
+      );
+    });
+  });
 }

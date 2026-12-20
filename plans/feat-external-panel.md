@@ -34,22 +34,26 @@ LINE は 1 会話につき通知を 1 つだけ持ち、未読数（`android.con
 
 限界: 起動前の分は数えられない。通知をスワイプで消すと、未読が残っていても 0 になる。
 
-## プロトコル v1
+## プロトコル v2
 
 本体 → アドオンは `Message.what` と `replyTo` を付けて送る。アドオン → 本体は、その `replyTo` へ返す。
-`Bundle` の `protocol` は、常に `1`。
+`Bundle` の `protocol` は、常に `2`。本体とアドオンの版が違うときは、本体が「バージョンが合いません。アドオンを更新してください」と出す（v1 の動作は保たない。どちらも同じ作者が配るため）。
 
 | 方向 | what | 内容 |
 | --- | --- | --- |
-| 本体 → アドオン | `REGISTER`（1） | `chatIds`（文字列の配列。最大 3 つ）、`includeBody`（真偽。既定は偽）。以後、変化のたびに `STATE` が届く |
+| 本体 → アドオン | `REGISTER`（1） | `chatIds`（文字列の配列。最大 3 つ）、`includeBody`（真偽。既定は偽）、`messageLimit`（整数。1〜20。既定は 1）。以後、変化のたびに `STATE` が届く |
 | 本体 → アドオン | `UNREGISTER`（2） | 登録を解除する |
 | 本体 → アドオン | `LIST_CANDIDATES`（3） | 見つけた会話の一覧を頼む |
 | アドオン → 本体 | `STATE`（101） | `status`（`ready` / `accessNotGranted` / `noTargets`）と `rows`（`Bundle` の配列） |
 | アドオン → 本体 | `CANDIDATES`（102） | `status` と `candidates`（`chatId`・`title`・`count` の `Bundle` の配列、新しい順） |
 
 `rows` の 1 件: `chatId`、`title`（まだ見ていなければ null）、`count`、`countIsLowerBound`、
-`latestSender`・`latestText`（どちらも `includeBody` のときだけ。送信者も個人情報のため）、`latestAtMs`。監視中の会話は、通知がなくても
+`latestSender`・`latestText`（どちらも `includeBody` のときだけ。送信者も個人情報のため）、`latestAtMs`、
+`messages`（`includeBody` のときだけ。新しい `messageLimit` 件まで、古い順。1 件は `sender`・`text`・`atMs`）。監視中の会話は、通知がなくても
 行を返す（`count` は 0）。
+
+v2 で足したもの: `messageLimit` と `messages`。アドオンは、会話ごとに最新の 20 件まで（1 件は 2000 文字まで）を、
+メモリ上だけに持つ（最大でも、会話 200 × 20 件 × 2000 文字で約 16 MB。実際に持つのは、通知が出ている会話だけ）。通知が消えて 1.5 秒たつと、数と同じく捨てる。保存はしない。
 
 ## 段階
 

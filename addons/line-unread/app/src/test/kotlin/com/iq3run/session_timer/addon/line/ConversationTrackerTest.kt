@@ -309,4 +309,99 @@ class ConversationTrackerTest {
         assertEquals(0, TrackerRow(t, 1100).count)
         assertTrue(t.candidates(1100).isEmpty())
     }
+
+    // --- the messages kept for the panel (protocol v2) ---
+
+    @Test
+    fun `the newest messages come back oldest first, up to the limit`() {
+        val t = tracker()
+        for (i in 1..4) {
+            t.onPosted(event(id = "m$i", sender = "s$i", text = "t$i", inNotification = i, at = i * 1000L), i * 1000L)
+        }
+        val all = t.rows(listOf("chat-a"), true, 5000, messageLimit = 20).single()
+        assertEquals(listOf("t1", "t2", "t3", "t4"), all.messages.map { it.text })
+        assertEquals(listOf("s1", "s2", "s3", "s4"), all.messages.map { it.sender })
+
+        val two = t.rows(listOf("chat-a"), true, 5000, messageLimit = 2).single()
+        assertEquals(listOf("t3", "t4"), two.messages.map { it.text })
+
+        // The default is the latest one only.
+        assertEquals(listOf("t4"), TrackerRow(t, 5000).messages.map { it.text })
+    }
+
+    @Test
+    fun `no message is returned unless the body was asked for`() {
+        val t = tracker()
+        t.onPosted(event(), 1000)
+        val row = TrackerRow(t, 1000, body = false)
+        assertTrue(row.messages.isEmpty())
+        assertNull(row.latestText)
+    }
+
+    @Test
+    fun `a message seen twice is kept once`() {
+        val t = tracker()
+        t.onPosted(event(id = "m1", text = "a"), 1000)
+        t.onPosted(event(id = "m1", text = "a"), 1100)
+        assertEquals(1, t.rows(listOf("chat-a"), true, 1200, messageLimit = 20).single().messages.size)
+    }
+
+    @Test
+    fun `at most maxMessages are kept and the oldest go first`() {
+        val t = ConversationTracker(graceMs = grace, maxMessages = 3)
+        for (i in 1..5) {
+            t.onPosted(event(id = "m$i", text = "t$i", inNotification = i, at = i * 1000L), i * 1000L)
+        }
+        val row = t.rows(listOf("chat-a"), true, 6000, messageLimit = 20).single()
+        assertEquals(listOf("t3", "t4", "t5"), row.messages.map { it.text })
+        // The count is not capped by what is kept.
+        assertEquals(5, row.count)
+    }
+
+    @Test
+    fun `a long text is cut`() {
+        val t = ConversationTracker(graceMs = grace, maxTextChars = 5)
+        t.onPosted(event(text = "123456789"), 1000)
+        assertEquals("12345", t.rows(listOf("chat-a"), true, 1000, messageLimit = 1).single().messages.single().text)
+    }
+
+    @Test
+    fun `a message with neither sender nor text counts but is not kept`() {
+        val t = tracker()
+        t.onPosted(event(id = "m1", sender = null, text = null), 1000)
+        val row = t.rows(listOf("chat-a"), true, 1000, messageLimit = 20).single()
+        assertEquals(1, row.count)
+        assertTrue(row.messages.isEmpty())
+    }
+
+    @Test
+    fun `the messages are dropped with the count once the notification is gone`() {
+        val t = tracker()
+        t.onPosted(event(id = "m1", text = "a"), 1000)
+        t.onPosted(event(id = "m2", text = "b", inNotification = 2), 2000)
+        t.onRemoved("key-chat-a", 3000)
+        // Within the grace period a replacement may still be coming.
+        assertEquals(2, t.rows(listOf("chat-a"), true, 3000 + grace - 1, messageLimit = 20).single().messages.size)
+        val after = t.rows(listOf("chat-a"), true, 3000 + grace, messageLimit = 20).single()
+        assertEquals(0, after.count)
+        assertTrue(after.messages.isEmpty())
+    }
+
+    @Test
+    fun `clear forgets the messages too`() {
+        val t = tracker()
+        t.onPosted(event(), 1000)
+        t.clear()
+        assertTrue(t.rows(listOf("chat-a"), true, 1000, messageLimit = 20).single().messages.isEmpty())
+    }
+
+    @Test
+    fun `a cut never splits a surrogate pair`() {
+        val t = ConversationTracker(graceMs = grace, maxTextChars = 3)
+        // "ab" + an emoji (two chars): cutting at 3 would leave half of it.
+        t.onPosted(event(text = "ab\uD83D\uDE00cd"), 1000)
+        val row = t.rows(listOf("chat-a"), true, 1000, messageLimit = 1).single()
+        assertEquals("ab", row.messages.single().text)
+        assertEquals("ab", row.latestText)
+    }
 }

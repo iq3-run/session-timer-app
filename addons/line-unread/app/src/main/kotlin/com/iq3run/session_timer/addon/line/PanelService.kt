@@ -25,7 +25,11 @@ import android.service.notification.NotificationListenerService
  * again after it reconnects.
  */
 class PanelService : Service() {
-    private class Registration(val chatIds: List<String>, val includeBody: Boolean)
+    private class Registration(
+        val chatIds: List<String>,
+        val includeBody: Boolean,
+        val messageLimit: Int,
+    )
 
     private val main = Handler(Looper.getMainLooper())
     private val clients = LinkedHashMap<Messenger, Registration>()
@@ -65,7 +69,11 @@ class PanelService : Service() {
                                 .filter { it.isNotBlank() }
                                 .distinct()
                                 .take(Protocol.MAX_TARGETS)
-                        Registration(ids, data.getBoolean(Protocol.KEY_INCLUDE_BODY, false))
+                        Registration(
+                            ids,
+                            data.getBoolean(Protocol.KEY_INCLUDE_BODY, false),
+                            data.getInt(Protocol.KEY_MESSAGE_LIMIT, 1).coerceIn(1, Protocol.MAX_MESSAGES),
+                        )
                     } catch (_: RuntimeException) {
                         // A malformed Bundle (e.g. BadParcelableException): ignore it.
                         return true
@@ -110,7 +118,12 @@ class PanelService : Service() {
             }
         val rows =
             if (status == Protocol.STATUS_READY) {
-                Runtime.tracker.rows(registration.chatIds, registration.includeBody, now)
+                Runtime.tracker.rows(
+                    registration.chatIds,
+                    registration.includeBody,
+                    now,
+                    registration.messageLimit,
+                )
             } else {
                 emptyList()
             }
@@ -171,6 +184,14 @@ class PanelService : Service() {
             putString(Protocol.ROW_LATEST_SENDER, latestSender)
             putString(Protocol.ROW_LATEST_TEXT, latestText)
             if (latestAtMs != null) putLong(Protocol.ROW_LATEST_AT_MS, latestAtMs)
+            putParcelableArray(Protocol.ROW_MESSAGES, messages.map { it.toBundle() }.toTypedArray())
+        }
+
+    private fun StoredMessage.toBundle() =
+        Bundle().apply {
+            putString(Protocol.MESSAGE_SENDER, sender)
+            putString(Protocol.MESSAGE_TEXT, text)
+            putLong(Protocol.MESSAGE_AT_MS, atMs)
         }
 
     private fun Candidate.toBundle() =

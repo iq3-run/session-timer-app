@@ -17,7 +17,7 @@
 - 会話ごとに、通知が出てから消えるまでに**届いたメッセージの数**を数える。
   LINE は通知に未読数を持たせない（常に 0）ため、`line.message.id` の種類の数を数えている。
 - 通知が消えて 1.5 秒たっても戻らなければ、既読にした（または通知を消した）とみなして 0 に戻す。
-- 本体からの問い合わせに、数を答える。最新の送信者と本文は、本体が頼んだとき（`includeBody`）だけ答える。
+- 本体からの問い合わせに、数を答える。送信者と本文は、本体が頼んだとき（`includeBody`）だけ、最新の 1 件か、会話ごとに最新の 20 件までを答える（メモリ上だけ。通知が消えると捨てる）。
 
 ## 保存・送信しない
 
@@ -70,7 +70,7 @@ CI は `.github/workflows/addon-line.yml` です。
 | --- | --- |
 | `ConversationTracker.kt` | 数える部分。Android に依存せず、時刻を引数で受けるので、JVM のテストがある |
 | `ListenerService.kt` | 通知を読み、`NotificationEvent` にして tracker へ渡す |
-| `PanelService.kt` | 本体からのバインドを受け、`Messenger` で数を返す（プロトコル v1） |
+| `PanelService.kt` | 本体からのバインドを受け、`Messenger` で数を返す（プロトコル v2） |
 | `Protocol.kt` | メッセージの種類と `Bundle` のキー |
 | `Runtime.kt` | tracker とサービス間の通知 |
 | `MainActivity.kt` | 状態の表示と、連携用サービスの動作確認（件数だけ） |

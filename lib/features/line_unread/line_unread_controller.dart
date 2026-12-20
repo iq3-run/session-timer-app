@@ -165,6 +165,7 @@ class LineUnreadController extends Notifier<LineUnreadSnapshot> {
         await _bridge.connect(
           chatIds: settings.chatIds,
           includeBody: settings.includeBody,
+          messageLimit: settings.messageLimit,
         );
       } on Exception catch (e) {
         debugPrint('LineUnreadController: connect failed: $e');

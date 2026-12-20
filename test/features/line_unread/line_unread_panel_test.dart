@@ -8,6 +8,7 @@ import 'package:session_timer/features/line_unread/line_unread_controller.dart';
 import 'package:session_timer/features/line_unread/line_unread_models.dart';
 import 'package:session_timer/features/line_unread/line_unread_panel.dart';
 import 'package:session_timer/features/line_unread/line_unread_placement.dart';
+import 'package:session_timer/features/line_unread/line_unread_settings.dart';
 import 'package:session_timer/features/line_unread/line_unread_settings_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -17,13 +18,19 @@ Future<FakeLineUnreadBridge> _pump(
   WidgetTester tester, {
   List<String> chats = const [],
   bool includeBody = false,
+  String bodyScope = 'latest',
+  String longText = 'truncate',
   bool supported = true,
   double width = 350,
+  // The real panel sits in a scrolling cell (see PanelStack).
+  bool scroll = false,
 }) async {
   SharedPreferences.setMockInitialValues({
     lineUnreadSettingsJsonKey: jsonEncode({
       'chatIds': chats,
       'includeBody': includeBody,
+      'bodyScope': bodyScope,
+      'longText': longText,
     }),
   });
   final bridge = FakeLineUnreadBridge(supported: supported);
@@ -42,7 +49,12 @@ Future<FakeLineUnreadBridge> _pump(
         home: Scaffold(
           body: Align(
             alignment: Alignment.topLeft,
-            child: SizedBox(width: width, child: const LineUnreadPanel()),
+            child: SizedBox(
+              width: width,
+              child: scroll
+                  ? const SingleChildScrollView(child: LineUnreadPanel())
+                  : const LineUnreadPanel(),
+            ),
           ),
         ),
       ),
@@ -221,6 +233,184 @@ void main() {
       ]),
     );
     expect(find.text('投稿者: こんにちは'), findsOneWidget);
+  });
+
+  group('messages', () {
+    const three = LineUnreadSnapshot(LineUnreadStatus.ready, [
+      LineUnreadRow(
+        chatId: 'a',
+        title: 'A',
+        count: 3,
+        messages: [
+          LineMessage(sender: 'x', text: 'first'),
+          LineMessage(sender: 'y', text: 'second'),
+          LineMessage(sender: 'z', text: 'third'),
+        ],
+      ),
+    ]);
+
+    testWidgets('latest only: just the newest message', (tester) async {
+      final bridge = await _pump(tester, chats: ['a'], includeBody: true);
+      await _push(tester, bridge, three);
+      expect(find.text('z: third'), findsOneWidget);
+      expect(find.text('y: second'), findsNothing);
+      expect(find.text('x: first'), findsNothing);
+    });
+
+    testWidgets('all: every message, newest first', (tester) async {
+      final bridge = await _pump(
+        tester,
+        chats: ['a'],
+        includeBody: true,
+        bodyScope: 'all',
+      );
+      await _push(tester, bridge, three);
+      final order = [
+        for (final key in [
+          'lineUnreadBody_a',
+          'lineUnreadBody_a_1',
+          'lineUnreadBody_a_2',
+        ])
+          tester.widget<Text>(find.byKey(Key(key))).data,
+      ];
+      expect(order, ['z: third', 'y: second', 'x: first']);
+    });
+
+    testWidgets('all, with the body off, shows nothing', (tester) async {
+      final bridge = await _pump(tester, chats: ['a'], bodyScope: 'all');
+      await _push(tester, bridge, three);
+      expect(find.textContaining('third'), findsNothing);
+    });
+
+    testWidgets('a row with only the latest sender and text still shows', (
+      tester,
+    ) async {
+      final bridge = await _pump(
+        tester,
+        chats: ['a'],
+        includeBody: true,
+        bodyScope: 'all',
+      );
+      await _push(
+        tester,
+        bridge,
+        const LineUnreadSnapshot(LineUnreadStatus.ready, [
+          LineUnreadRow(
+            chatId: 'a',
+            count: 1,
+            latestSender: 's',
+            latestText: 't',
+          ),
+        ]),
+      );
+      expect(find.text('s: t'), findsOneWidget);
+    });
+
+    final longMessage = 'とても長いメッセージ' * 30;
+    LineUnreadSnapshot withLong() => LineUnreadSnapshot(
+      LineUnreadStatus.ready,
+      [
+        LineUnreadRow(
+          chatId: 'a',
+          title: 'A',
+          count: 1,
+          messages: [LineMessage(sender: 'x', text: longMessage)],
+        ),
+      ],
+    );
+
+    testWidgets('a long text is cut to one line by default', (tester) async {
+      final bridge = await _pump(tester, chats: ['a'], includeBody: true);
+      await _push(tester, bridge, withLong());
+      final text = tester.widget<Text>(
+        find.byKey(const Key('lineUnreadBody_a')),
+      );
+      expect(text.maxLines, 1);
+      expect(text.overflow, TextOverflow.ellipsis);
+      expect(
+        tester.getSize(find.byKey(const Key('lineUnreadBody_a'))).height,
+        lessThan(30),
+      );
+    });
+
+    testWidgets('a long text is shown whole when asked', (tester) async {
+      final bridge = await _pump(
+        tester,
+        chats: ['a'],
+        includeBody: true,
+        longText: 'full',
+      );
+      await _push(tester, bridge, withLong());
+      final text = tester.widget<Text>(
+        find.byKey(const Key('lineUnreadBody_a')),
+      );
+      expect(text.maxLines, isNull);
+      // Many lines tall, and no overflow error.
+      expect(
+        tester.getSize(find.byKey(const Key('lineUnreadBody_a'))).height,
+        greaterThan(100),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('all messages in full fit a narrow panel without overflow', (
+      tester,
+    ) async {
+      final bridge = await _pump(
+        tester,
+        chats: ['a'],
+        includeBody: true,
+        bodyScope: 'all',
+        longText: 'full',
+        width: 220,
+        scroll: true,
+      );
+      await _push(
+        tester,
+        bridge,
+        LineUnreadSnapshot(LineUnreadStatus.ready, [
+          LineUnreadRow(
+            chatId: 'a',
+            title: 'A',
+            count: 20,
+            messages: [
+              for (var i = 0; i < 20; i++)
+                LineMessage(sender: '送信者$i', text: 'とても長い文' * 40),
+            ],
+          ),
+        ]),
+      );
+      expect(tester.takeException(), isNull);
+      // The last of the twenty is there, below the fold: scrolling reaches it.
+      final last = find.byKey(const Key('lineUnreadBody_a_19'));
+      await tester.scrollUntilVisible(last, 300);
+      expect(last, findsOneWidget);
+    });
+
+    testWidgets('lineUnreadBodyLines picks by scope', (tester) async {
+      const row = LineUnreadRow(
+        chatId: 'a',
+        messages: [
+          LineMessage(text: '1'),
+          LineMessage(text: '2'),
+        ],
+      );
+      expect(
+        lineUnreadBodyLines(row, const LineUnreadSettings(includeBody: true)),
+        ['2'],
+      );
+      expect(
+        lineUnreadBodyLines(
+          row,
+          const LineUnreadSettings(
+            includeBody: true,
+            bodyScope: LineBodyScope.all,
+          ),
+        ),
+        ['2', '1'],
+      );
+      expect(lineUnreadBodyLines(null, const LineUnreadSettings()), isEmpty);
+    });
   });
 
   testWidgets('long names and messages do not overflow a narrow panel', (

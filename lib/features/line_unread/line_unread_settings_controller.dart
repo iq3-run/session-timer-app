@@ -62,6 +62,12 @@ class LineUnreadSettingsController
   Future<void> setIncludeBody({required bool includeBody}) =>
       mutate((s) => s.copyWith(includeBody: includeBody));
 
+  Future<void> setBodyScope(LineBodyScope scope) =>
+      mutate((s) => s.copyWith(bodyScope: scope));
+
+  Future<void> setLongText(LineLongText longText) =>
+      mutate((s) => s.copyWith(longText: longText));
+
   @override
   @protected
   Future<bool> persist(SharedPreferences prefs, LineUnreadSettings value) =>

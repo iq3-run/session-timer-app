@@ -97,6 +97,37 @@ void main() {
     expect(_settings(s.container).includeBody, isTrue);
   });
 
+  testWidgets('the display choices show only while the body is on', (
+    tester,
+  ) async {
+    final off = await _pump(tester);
+    expect(find.byKey(const Key('lineUnreadBodyScope')), findsNothing);
+    expect(find.byKey(const Key('lineUnreadLongText')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('lineUnreadIncludeBody')));
+    await tester.pumpAndSettle();
+    expect(_settings(off.container).includeBody, isTrue);
+    expect(find.byKey(const Key('lineUnreadBodyScope')), findsOneWidget);
+    expect(find.byKey(const Key('lineUnreadLongText')), findsOneWidget);
+  });
+
+  testWidgets('the display choices are saved', (tester) async {
+    final s = await _pump(tester, includeBody: true);
+    expect(_settings(s.container).bodyScope, LineBodyScope.latest);
+
+    await tester.tap(find.text('すべて（新しい順）'));
+    await tester.pumpAndSettle();
+    expect(_settings(s.container).bodyScope, LineBodyScope.all);
+
+    await tester.tap(find.text('すべて出す'));
+    await tester.pumpAndSettle();
+    expect(_settings(s.container).longText, LineLongText.full);
+
+    await tester.tap(find.text('最新だけ'));
+    await tester.pumpAndSettle();
+    expect(_settings(s.container).bodyScope, LineBodyScope.latest);
+  });
+
   testWidgets('adding picks from what the add-on has seen', (tester) async {
     final bridge = FakeLineUnreadBridge()
       ..candidates = const [

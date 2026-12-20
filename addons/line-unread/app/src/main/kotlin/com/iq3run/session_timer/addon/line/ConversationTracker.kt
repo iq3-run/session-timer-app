@@ -33,7 +33,12 @@ data class ConversationRow(
     val latestSender: String?,
     val latestText: String?,
     val latestAtMs: Long?,
+    /** The newest messages, oldest first. Empty unless the caller asked for the body. */
+    val messages: List<StoredMessage> = emptyList(),
 )
+
+/** One message as the panel shows it. */
+data class StoredMessage(val sender: String?, val text: String?, val atMs: Long)
 
 /** A conversation the user can choose to watch. */
 data class Candidate(val chatId: String, val title: String?, val count: Int)
@@ -58,6 +63,8 @@ class ConversationTracker(
     private val graceMs: Long = DEFAULT_GRACE_MS,
     private val maxConversations: Int = DEFAULT_MAX_CONVERSATIONS,
     private val maxSeenIds: Int = DEFAULT_MAX_SEEN_IDS,
+    private val maxMessages: Int = Protocol.MAX_MESSAGES,
+    private val maxTextChars: Int = Protocol.MAX_TEXT_CHARS,
 ) {
     private class Conversation(val chatId: String) {
         var title: String? = null
@@ -69,6 +76,7 @@ class ConversationTracker(
         var latestSender: String? = null
         var latestText: String? = null
         var latestAtMs: Long? = null
+        val messages = ArrayDeque<StoredMessage>()
         var lastSeenAtMs = 0L
 
         /** When the last notification went away; null while one is showing. */
@@ -84,6 +92,7 @@ class ConversationTracker(
             latestSender = null
             latestText = null
             latestAtMs = null
+            messages.clear()
             removedAtMs = null
         }
 
@@ -136,6 +145,7 @@ class ConversationTracker(
                 conv.latestText = event.text
                 conv.latestAtMs = event.postedAtMs
             }
+            remember(conv, event)
         }
         // The notification carries more messages than were counted: some came before.
         if (conv.notificationFloor > conv.arrived) conv.lowerBound = true
@@ -151,9 +161,17 @@ class ConversationTracker(
         if (conv.keys.isEmpty()) conv.removedAtMs = nowMs
     }
 
-    /** One row per watched conversation, in the order given. */
+    /**
+     * One row per watched conversation, in the order given. With [includeBody],
+     * a row carries up to [messageLimit] of its newest messages (at least 1).
+     */
     @Synchronized
-    fun rows(chatIds: List<String>, includeBody: Boolean, nowMs: Long): List<ConversationRow> {
+    fun rows(
+        chatIds: List<String>,
+        includeBody: Boolean,
+        nowMs: Long,
+        messageLimit: Int = 1,
+    ): List<ConversationRow> {
         settle(nowMs)
         return chatIds.map { id ->
             val conv = conversations[id]
@@ -167,8 +185,14 @@ class ConversationTracker(
                     count = count,
                     countIsLowerBound = count > 0 && conv.lowerBound,
                     latestSender = if (count > 0 && includeBody) conv.latestSender else null,
-                    latestText = if (count > 0 && includeBody) conv.latestText else null,
+                    latestText = if (count > 0 && includeBody) cut(conv.latestText) else null,
                     latestAtMs = if (count > 0) conv.latestAtMs else null,
+                    messages =
+                        if (count > 0 && includeBody) {
+                            conv.messages.toList().takeLast(messageLimit.coerceIn(1, maxMessages))
+                        } else {
+                            emptyList()
+                        },
                 )
             }
         }
@@ -208,6 +232,26 @@ class ConversationTracker(
             val removedAt = conv.removedAtMs ?: continue
             if (nowMs - removedAt >= graceMs) conv.clearMessages()
         }
+    }
+
+    /** Keeps a message for the panel, in memory only, within the size limits. */
+    private fun remember(conv: Conversation, event: NotificationEvent) {
+        // A message with neither a sender nor a text has nothing to show: it
+        // still counts, but is not kept. (The listener falls back to the
+        // notification's own line, so a sticker or an image normally has one.)
+        if (event.sender == null && event.text == null) return
+        conv.messages.addLast(
+            StoredMessage(event.sender, cut(event.text), event.postedAtMs),
+        )
+        while (conv.messages.size > maxMessages) conv.messages.removeFirst()
+    }
+
+    /** [text] cut to [maxTextChars], without leaving half of a surrogate pair. */
+    private fun cut(text: String?): String? {
+        if (text == null || text.length <= maxTextChars) return text
+        var end = maxTextChars
+        if (end > 0 && Character.isHighSurrogate(text[end - 1])) end -= 1
+        return text.substring(0, end)
     }
 
     private fun trimSeenIds(conv: Conversation) {
