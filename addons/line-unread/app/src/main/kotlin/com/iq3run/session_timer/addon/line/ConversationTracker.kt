@@ -89,6 +89,11 @@ class ConversationTracker(
         val messages = ArrayDeque<StoredMessage>()
         var lastSeenAtMs = 0L
 
+        /** The last message that was counted, to spot a burst of identical ones. */
+        var countedSender: String? = null
+        var countedText: String? = null
+        var countedAtMs: Long? = null
+
         val isFresh: Boolean get() = arrived == 0 && seenIds.isEmpty()
 
         fun clearMessages() {
@@ -100,6 +105,9 @@ class ConversationTracker(
             latestSender = null
             latestText = null
             latestAtMs = null
+            countedSender = null
+            countedText = null
+            countedAtMs = null
             messages.clear()
         }
 
@@ -114,6 +122,9 @@ class ConversationTracker(
             latestSender = null
             latestText = null
             latestAtMs = null
+            countedSender = null
+            countedText = null
+            countedAtMs = null
             messages.clear()
         }
 
@@ -150,8 +161,18 @@ class ConversationTracker(
                 event.fromSnapshot -> conv.arrived == 0
                 else -> true
             }
-        if (isNewMessage) {
+        // Several photos sent together arrive as separate messages (each with its
+        // own id) that say the same thing a moment apart. They are one to the
+        // reader, so a live message that repeats the one just counted, within
+        // [BURST_MS] of it, is folded into it: it is not counted or kept again.
+        val inBurst =
+            isNewMessage && event.messageId != null && !event.fromSnapshot && continuesBurst(conv, event)
+        if (inBurst) conv.countedAtMs = event.postedAtMs
+        if (isNewMessage && !inBurst) {
             conv.arrived += 1
+            conv.countedSender = event.sender
+            conv.countedText = event.text
+            conv.countedAtMs = event.postedAtMs
             val latestAt = conv.latestAtMs
             if (latestAt == null || event.postedAtMs >= latestAt) {
                 conv.latestSender = event.sender
@@ -163,6 +184,14 @@ class ConversationTracker(
         // The notification carries more messages than were counted: some came before.
         if (conv.notificationFloor - conv.floorAtRead > conv.arrived) conv.lowerBound = true
         evictIfNeeded()
+    }
+
+    private fun continuesBurst(conv: Conversation, event: NotificationEvent): Boolean {
+        val at = conv.countedAtMs ?: return false
+        if (event.sender == null && event.text == null) return false
+        return event.sender == conv.countedSender &&
+            event.text == conv.countedText &&
+            event.postedAtMs - at in 0 until BURST_MS
     }
 
     /** Notes that a notification went away. Nothing is reset: see the class comment. */
@@ -301,6 +330,11 @@ class ConversationTracker(
     }
 
     companion object {
+        /**
+         * A repeat of the last message (same sender and text) this soon after it
+         * is part of the same burst, e.g. several photos sent at once.
+         */
+        const val BURST_MS = 1000L
         const val DEFAULT_MAX_CONVERSATIONS = 200
         const val DEFAULT_MAX_SEEN_IDS = 500
     }
