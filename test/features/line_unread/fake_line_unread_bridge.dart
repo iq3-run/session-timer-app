@@ -29,6 +29,9 @@ class FakeLineUnreadBridge implements LineUnreadBridge {
   final opened = <String>[];
   LineOpenResult openResult = LineOpenResult.chat;
 
+  /// The `chatId` of each `markRead`, in order.
+  final markedRead = <String>[];
+
   /// When set, `openChat` waits for it before answering.
   Future<void>? openGate;
 
@@ -77,5 +80,10 @@ class FakeLineUnreadBridge implements LineUnreadBridge {
     opened.add(chatId);
     await openGate;
     return openResult;
+  }
+
+  @override
+  Future<void> markRead(String chatId) async {
+    markedRead.add(chatId);
   }
 }

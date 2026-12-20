@@ -56,6 +56,10 @@ abstract interface class LineUnreadBridge {
   /// showing, else at LINE itself. Never throws: a failure comes back as
   /// [LineOpenResult.unavailable].
   Future<LineOpenResult> openChat(String chatId);
+
+  /// Takes the conversation [chatId] as read: the add-on starts counting it
+  /// from none again. Never throws.
+  Future<void> markRead(String chatId);
 }
 
 const lineUnreadMethodChannelName = 'session_timer/line_unread';
@@ -125,6 +129,19 @@ class MethodChannelLineUnreadBridge implements LineUnreadBridge {
       return LineOpenResult.unavailable;
     }
   }
+
+  @override
+  Future<void> markRead(String chatId) async {
+    try {
+      await _method.invokeMethod<void>('markRead', <String, Object>{
+        'chatId': chatId,
+      });
+    } on PlatformException {
+      // Nothing more to do; a long press tries again.
+    } on MissingPluginException {
+      // Same.
+    }
+  }
 }
 
 /// Everywhere the add-on cannot run: always reports it as unsupported.
@@ -156,6 +173,9 @@ class UnsupportedLineUnreadBridge implements LineUnreadBridge {
   @override
   Future<LineOpenResult> openChat(String chatId) async =>
       LineOpenResult.unavailable;
+
+  @override
+  Future<void> markRead(String chatId) async {}
 }
 
 final lineUnreadBridgeProvider = Provider<LineUnreadBridge>(

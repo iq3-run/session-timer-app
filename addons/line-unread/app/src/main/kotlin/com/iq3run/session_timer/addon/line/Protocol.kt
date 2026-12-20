@@ -1,7 +1,7 @@
 package com.iq3run.session_timer.addon.line
 
 /**
- * The messages the session-timer app and this add-on exchange (protocol v3).
+ * The messages the session-timer app and this add-on exchange (protocol v4).
  *
  * The app binds to [PanelService] and talks through a `Messenger`: it sends
  * the `MSG_*` requests below with `replyTo` set, and gets `MSG_STATE` /
@@ -9,7 +9,7 @@ package com.iq3run.session_timer.addon.line
  * `plans/feat-external-panel.md` for the full description.
  */
 object Protocol {
-    const val VERSION = 3
+    const val VERSION = 4
 
     /** Defined by the main app (`signature`); the add-on's service requires it. */
     const val PERMISSION = "com.iq3run.session_timer.permission.PANEL_DATA"
@@ -30,6 +30,9 @@ object Protocol {
 
     /** Asks for the action that opens one watched conversation in LINE. */
     const val MSG_OPEN_CHAT = 4
+
+    /** Takes one watched conversation as read: its count and messages start again from none. */
+    const val MSG_MARK_READ = 5
 
     // Add-on -> app.
     const val MSG_STATE = 101

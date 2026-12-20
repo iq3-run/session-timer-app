@@ -36,6 +36,6 @@ class MessageSummaryTest {
             NotificationEvent("k", "c", "G", summary.lastSender, summary.lastText, "m3", summary.count, 1000, false),
             1000,
         )
-        assertEquals(3, t.rows(listOf("c"), false, 1000).single().count)
+        assertEquals(3, t.rows(listOf("c"), false).single().count)
     }
 }
