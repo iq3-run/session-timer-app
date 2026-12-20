@@ -49,16 +49,11 @@ Future<int?> promptSessionDuration(
 /// be longer than a day) — in the latter case after telling the user why.
 Future<int?> _promptDurationMinutes(BuildContext context) async {
   final defaultHours = defaultSessionDuration.inMinutes / 60;
-  final controller = TextEditingController(text: _formatHours(defaultHours));
-  final double? hours;
-  try {
-    hours = await showDialog<double>(
-      context: context,
-      builder: (dialogContext) => _DurationHoursDialog(controller: controller),
-    );
-  } finally {
-    controller.dispose();
-  }
+  final hours = await showDialog<double>(
+    context: context,
+    builder: (dialogContext) =>
+        _DurationHoursDialog(initial: _formatHours(defaultHours)),
+  );
   if (hours == null) return null;
   // Range-check before rounding: NaN/Infinity (or a product that overflows
   // to Infinity) would make `.round()` throw. NaN fails every comparison.
@@ -96,17 +91,35 @@ Future<int?> _promptExactEndDuration(
 String _formatHours(double hours) =>
     hours == hours.roundToDouble() ? hours.toStringAsFixed(0) : '$hours';
 
-class _DurationHoursDialog extends StatelessWidget {
-  const _DurationHoursDialog({required this.controller});
+/// Owns its text controller: the dialog keeps being built while it animates
+/// out, after `showDialog` has already returned, so a controller disposed by
+/// the caller at that point is used after being disposed.
+class _DurationHoursDialog extends StatefulWidget {
+  const _DurationHoursDialog({required this.initial});
 
-  final TextEditingController controller;
+  final String initial;
+
+  @override
+  State<_DurationHoursDialog> createState() => _DurationHoursDialogState();
+}
+
+class _DurationHoursDialogState extends State<_DurationHoursDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('所要時間（時間単位）'),
       content: TextField(
-        controller: controller,
+        controller: _controller,
         autofocus: true,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: const InputDecoration(hintText: '例: 3.5'),
@@ -114,7 +127,7 @@ class _DurationHoursDialog extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () =>
-              Navigator.of(context).pop(double.tryParse(controller.text)),
+              Navigator.of(context).pop(double.tryParse(_controller.text)),
           child: const Text('OK'),
         ),
       ],

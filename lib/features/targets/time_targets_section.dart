@@ -153,38 +153,48 @@ class _AddTargetRow extends ConsumerWidget {
 /// the dialog is dismissed without pressing OK (back button, tap outside);
 /// confirming with blank text returns `''` instead — callers rely on that
 /// distinction to tell "leave the title as is" apart from "clear it".
-Future<String?> _promptTargetTitle(
-  BuildContext context, {
-  String? initial,
-}) async {
-  final controller = TextEditingController(text: initial ?? '');
-  try {
-    return await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => _TargetTitleDialog(controller: controller),
-    );
-  } finally {
-    controller.dispose();
-  }
+Future<String?> _promptTargetTitle(BuildContext context, {String? initial}) {
+  return showDialog<String>(
+    context: context,
+    builder: (dialogContext) => _TargetTitleDialog(initial: initial ?? ''),
+  );
 }
 
-class _TargetTitleDialog extends StatelessWidget {
-  const _TargetTitleDialog({required this.controller});
+/// Owns its text controller: the dialog keeps being built while it animates
+/// out, after `showDialog` has already returned, so a controller disposed by
+/// the caller at that point is used after being disposed.
+class _TargetTitleDialog extends StatefulWidget {
+  const _TargetTitleDialog({required this.initial});
 
-  final TextEditingController controller;
+  final String initial;
+
+  @override
+  State<_TargetTitleDialog> createState() => _TargetTitleDialogState();
+}
+
+class _TargetTitleDialogState extends State<_TargetTitleDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('タイトル（任意）'),
       content: TextField(
-        controller: controller,
+        controller: _controller,
         autofocus: true,
         decoration: const InputDecoration(hintText: '例: 朝礼'),
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(controller.text),
+          onPressed: () => Navigator.of(context).pop(_controller.text),
           child: const Text('OK'),
         ),
       ],
