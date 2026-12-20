@@ -12,6 +12,11 @@ import 'package:session_timer/features/panels/panel_layout.dart';
 ///
 /// The app stays in the chosen orientation until it is toggled again or
 /// restarted.
+///
+/// Meant for phones. From Android 16 (the app's target SDK), the system
+/// ignores a request to fix the orientation on a screen at least 600dp wide
+/// (tablets, the inner screen of a foldable, desktop windows), so the button
+/// may do nothing there; the app still follows the device's own rotation.
 class OrientationToggleButton extends StatelessWidget {
   const OrientationToggleButton({super.key});
 
