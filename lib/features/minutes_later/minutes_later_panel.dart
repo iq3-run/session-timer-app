@@ -185,7 +185,8 @@ class _StepButtonState extends State<_StepButton> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
           child: Container(
-            alignment: Alignment.center,
+            // No `alignment` here: it makes a Container fill all the width a
+            // Wrap offers, which stacked the buttons one per line.
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
               border: Border.all(
@@ -195,12 +196,18 @@ class _StepButtonState extends State<_StepButton> {
               ),
               borderRadius: BorderRadius.circular(6),
             ),
-            child: Text(
-              widget.label,
-              style: SessionTimerTextStyles.label.copyWith(
-                color: selected ? SessionTimerColors.amber : null,
-                // Not only colour marks the selected preset.
-                fontWeight: selected ? FontWeight.w700 : null,
+            // Centres the label in the (at least 40 wide) button without
+            // growing past the label's own width.
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text(
+                widget.label,
+                style: SessionTimerTextStyles.label.copyWith(
+                  color: selected ? SessionTimerColors.amber : null,
+                  // Not only colour marks the selected preset.
+                  fontWeight: selected ? FontWeight.w700 : null,
+                ),
               ),
             ),
           ),

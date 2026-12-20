@@ -51,6 +51,66 @@ void main() {
     expect(_value(tester), '2:51');
   });
 
+  testWidgets('the buttons sit side by side, each only as wide as it needs', (
+    tester,
+  ) async {
+    await _pump(tester, now);
+    const keys = [
+      Key('minutesLaterMinus'),
+      Key('minutesLaterPreset15'),
+      Key('minutesLaterPreset30'),
+      Key('minutesLaterPreset60'),
+      Key('minutesLaterPreset90'),
+      Key('minutesLaterPlus'),
+    ];
+    final tops = {for (final k in keys) tester.getTopLeft(find.byKey(k)).dy};
+    expect(tops, hasLength(1), reason: 'one row, not one button per line');
+    for (final k in keys) {
+      expect(tester.getSize(find.byKey(k)).width, lessThan(80));
+    }
+    // Left to right, in the order they are declared.
+    final lefts = [for (final k in keys) tester.getTopLeft(find.byKey(k)).dx];
+    expect(lefts, [...lefts]..sort());
+  });
+
+  testWidgets('in a narrow panel the buttons wrap, still side by side', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [nowProvider.overrideWith((ref) => Stream.value(now))],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                // The narrowest a panel is ever laid out at.
+                width: 220,
+                child: SingleChildScrollView(child: MinutesLaterPanel()),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rows = {
+      for (final k in const [
+        Key('minutesLaterMinus'),
+        Key('minutesLaterPreset15'),
+        Key('minutesLaterPreset30'),
+        Key('minutesLaterPreset60'),
+        Key('minutesLaterPreset90'),
+        Key('minutesLaterPlus'),
+      ])
+        tester.getTopLeft(find.byKey(k)).dy,
+    };
+    // Six buttons of 40+ wide do not fit in 220: two or three rows, not six.
+    expect(rows.length, inInclusiveRange(2, 3));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the presets are 15, 30, 60 and 90', (tester) async {
     await _pump(tester, now);
     for (final preset in [15, 30, 60, 90]) {
