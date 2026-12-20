@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -447,6 +448,150 @@ void main() {
       await _push(tester, bridge, LineUnreadSnapshot(status));
       expect(tester.takeException(), isNull, reason: '$status');
     }
+  });
+
+  group('tapping a conversation', () {
+    const ready = LineUnreadSnapshot(LineUnreadStatus.ready, [
+      LineUnreadRow(chatId: 'a', title: 'グループA', count: 3),
+      LineUnreadRow(chatId: 'b', title: 'グループB', count: 1),
+    ]);
+
+    testWidgets('opens that conversation in LINE', (tester) async {
+      final bridge = await _pump(tester, chats: ['a', 'b']);
+      await _push(tester, bridge, ready);
+      await tester.tap(find.byKey(const Key('lineUnreadRow_b')));
+      await tester.pumpAndSettle();
+      expect(bridge.opened, ['b']);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a conversation with nothing unread opens too', (
+      tester,
+    ) async {
+      final bridge = await _pump(tester, chats: ['a']);
+      await _push(
+        tester,
+        bridge,
+        const LineUnreadSnapshot(LineUnreadStatus.ready, [
+          LineUnreadRow(chatId: 'a', title: 'グループA'),
+        ]),
+      );
+      await tester.tap(find.byKey(const Key('lineUnreadRow_a')));
+      await tester.pumpAndSettle();
+      expect(bridge.opened, ['a']);
+    });
+
+    testWidgets('LINE itself opening is not an error', (tester) async {
+      final bridge = await _pump(tester, chats: ['a'])
+        ..openResult = LineOpenResult.app;
+      await _push(tester, bridge, ready);
+      await tester.tap(find.byKey(const Key('lineUnreadRow_a')));
+      await tester.pumpAndSettle();
+      expect(bridge.opened, ['a']);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('says so when nothing could be opened', (tester) async {
+      final bridge = await _pump(tester, chats: ['a'])
+        ..openResult = LineOpenResult.unavailable;
+      await _push(tester, bridge, ready);
+      await tester.tap(find.byKey(const Key('lineUnreadRow_a')));
+      await tester.pumpAndSettle();
+      expect(find.text('LINE を開けませんでした'), findsOneWidget);
+    });
+
+    testWidgets('a second tap while one is pending does not open twice', (
+      tester,
+    ) async {
+      final bridge = await _pump(tester, chats: ['a']);
+      final gate = Completer<void>();
+      bridge.openGate = gate.future;
+      await _push(tester, bridge, ready);
+      await tester.tap(find.byKey(const Key('lineUnreadRow_a')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('lineUnreadRow_a')));
+      await tester.pump();
+      expect(bridge.opened, ['a']);
+      gate.complete();
+      await tester.pumpAndSettle();
+      // Once it has finished, the next tap opens again.
+      bridge.openGate = null;
+      await tester.tap(find.byKey(const Key('lineUnreadRow_a')));
+      await tester.pumpAndSettle();
+      expect(bridge.opened, ['a', 'a']);
+    });
+
+    testWidgets(
+      'leaving before LINE answers shows nothing and does not throw',
+      (
+        tester,
+      ) async {
+        final bridge = await _pump(tester, chats: ['a'])
+          ..openResult = LineOpenResult.unavailable;
+        final gate = Completer<void>();
+        bridge.openGate = gate.future;
+        await _push(tester, bridge, ready);
+        await tester.tap(find.byKey(const Key('lineUnreadRow_a')));
+        await tester.pump();
+        await tester.pumpWidget(const SizedBox());
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('the row is announced as a button that opens LINE', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final bridge = await _pump(tester, chats: ['a']);
+      await _push(tester, bridge, ready);
+      final node = tester.getSemantics(
+        find.bySemanticsLabel(RegExp('グループA.*約 3 件', dotAll: true)),
+      );
+      expect(node.hint, 'LINE を開く');
+      expect(node.flagsCollection.isButton, isTrue);
+      handle.dispose();
+    });
+
+    testWidgets('the status message is not tappable', (tester) async {
+      final bridge = await _pump(tester, chats: ['a']);
+      await _push(
+        tester,
+        bridge,
+        const LineUnreadSnapshot(LineUnreadStatus.notConnected),
+      );
+      await tester.tap(find.byKey(const Key('lineUnreadStatusMessage')));
+      await tester.pumpAndSettle();
+      expect(bridge.opened, isEmpty);
+    });
+
+    testWidgets('a long, scrolling panel still opens from a message line', (
+      tester,
+    ) async {
+      final bridge = await _pump(
+        tester,
+        chats: ['a'],
+        includeBody: true,
+        scroll: true,
+      );
+      await _push(
+        tester,
+        bridge,
+        const LineUnreadSnapshot(LineUnreadStatus.ready, [
+          LineUnreadRow(
+            chatId: 'a',
+            title: 'グループA',
+            count: 1,
+            latestSender: '投稿者',
+            latestText: 'メッセージ',
+          ),
+        ]),
+      );
+      await tester.tap(find.byKey(const Key('lineUnreadBody_a')));
+      await tester.pumpAndSettle();
+      expect(bridge.opened, ['a']);
+    });
   });
 
   test('count text', () {

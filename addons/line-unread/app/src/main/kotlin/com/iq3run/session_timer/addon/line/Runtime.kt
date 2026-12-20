@@ -1,5 +1,6 @@
 package com.iq3run.session_timer.addon.line
 
+import android.app.PendingIntent
 import android.os.Handler
 import android.os.Looper
 
@@ -9,6 +10,9 @@ import android.os.Looper
  */
 object Runtime {
     val tracker = ConversationTracker()
+
+    /** What opens each conversation, taken from its notification. Memory only. */
+    val intents = IntentBook<PendingIntent>()
 
     @Volatile
     var listenerConnected = false

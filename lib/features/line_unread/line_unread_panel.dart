@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
+import 'package:session_timer/features/line_unread/line_unread_bridge.dart';
 import 'package:session_timer/features/line_unread/line_unread_controller.dart';
 import 'package:session_timer/features/line_unread/line_unread_models.dart';
 import 'package:session_timer/features/line_unread/line_unread_names.dart';
@@ -105,7 +106,29 @@ String lineUnreadCountText(LineUnreadRow? row) {
   return row.countIsLowerBound ? '${row.count} 件以上' : '約 ${row.count} 件';
 }
 
-class _ChatRow extends StatelessWidget {
+// Chats being opened right now: a second tap meanwhile would start LINE twice.
+final _opening = <String>{};
+
+/// Opens LINE at [chatId] and says so when it could not.
+Future<void> openLineChat(
+  BuildContext context,
+  WidgetRef ref,
+  String chatId,
+) async {
+  if (!_opening.add(chatId)) return;
+  try {
+    final result = await ref.read(lineUnreadBridgeProvider).openChat(chatId);
+    if (result == LineOpenResult.unavailable && context.mounted) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(const SnackBar(content: Text('LINE を開けませんでした')));
+    }
+  } finally {
+    _opening.remove(chatId);
+  }
+}
+
+class _ChatRow extends ConsumerWidget {
   const _ChatRow({
     required this.chatId,
     required this.row,
@@ -120,65 +143,78 @@ class _ChatRow extends StatelessWidget {
   final LineUnreadSettings settings;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final name = lineUnreadChatLabel(chatId, title: row?.title ?? knownName);
     final count = lineUnreadCountText(row);
     final lines = settings.includeBody
         ? lineUnreadBodyLines(row, settings)
         : const <String>[];
     final full = settings.longText == LineLongText.full;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Read as one thing ("グループA 約 3 件"), not two.
-          MergeSemantics(
-            child: Row(
+    // One tappable thing for a screen reader: name, count and messages, then
+    // "button, opens LINE".
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        hint: 'LINE を開く',
+        child: InkWell(
+          onTap: () => openLineChat(context, ref, chatId),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: SessionTimerTextStyles.label,
+                // Read as one thing ("グループA 約 3 件"), not two.
+                MergeSemantics(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: SessionTimerTextStyles.label,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        count,
+                        key: Key('lineUnreadCount_$chatId'),
+                        style: SessionTimerTextStyles.label.copyWith(
+                          color: row == null || row!.count == 0
+                              ? null
+                              : SessionTimerColors.amber,
+                          fontWeight: row == null || row!.count == 0
+                              ? null
+                              : FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  count,
-                  key: Key('lineUnreadCount_$chatId'),
-                  style: SessionTimerTextStyles.label.copyWith(
-                    color: row == null || row!.count == 0
-                        ? null
-                        : SessionTimerColors.amber,
-                    fontWeight: row == null || row!.count == 0
-                        ? null
-                        : FontWeight.w700,
+                for (final (i, line) in lines.indexed)
+                  Padding(
+                    padding: EdgeInsets.only(top: i == 0 ? 0 : 2),
+                    child: Text(
+                      line,
+                      key: Key(
+                        i == 0
+                            ? 'lineUnreadBody_$chatId'
+                            : 'lineUnreadBody_${chatId}_$i',
+                      ),
+                      // The panel scrolls, so the whole text can be shown.
+                      maxLines: full ? null : 1,
+                      overflow: full
+                          ? TextOverflow.visible
+                          : TextOverflow.ellipsis,
+                      style: SessionTimerTextStyles.label.copyWith(
+                        color: SessionTimerColors.white,
+                      ),
+                    ),
                   ),
-                ),
               ],
             ),
           ),
-          for (final (i, line) in lines.indexed)
-            Padding(
-              padding: EdgeInsets.only(top: i == 0 ? 0 : 2),
-              child: Text(
-                line,
-                key: Key(
-                  i == 0
-                      ? 'lineUnreadBody_$chatId'
-                      : 'lineUnreadBody_${chatId}_$i',
-                ),
-                // The panel scrolls, so the whole text can be shown.
-                maxLines: full ? null : 1,
-                overflow: full ? TextOverflow.visible : TextOverflow.ellipsis,
-                style: SessionTimerTextStyles.label.copyWith(
-                  color: SessionTimerColors.white,
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }

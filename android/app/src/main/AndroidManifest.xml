@@ -172,6 +172,8 @@
     <queries>
         <!-- Android 11+ hides other apps. Needed to see and bind to the LINE unread add-on. -->
         <package android:name="com.iq3run.session_timer.addon.line"/>
+        <!-- Needed to start LINE from the LINE unread panel when no chat action is available. -->
+        <package android:name="jp.naver.line.android"/>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

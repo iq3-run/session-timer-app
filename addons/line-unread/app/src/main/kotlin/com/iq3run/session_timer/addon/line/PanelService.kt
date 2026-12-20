@@ -85,6 +85,15 @@ class PanelService : Service() {
             }
             Protocol.MSG_UNREGISTER -> clients.remove(reply)
             Protocol.MSG_LIST_CANDIDATES -> sendCandidates(reply)
+            Protocol.MSG_OPEN_CHAT -> {
+                val chatId =
+                    try {
+                        msg.data.getString(Protocol.KEY_CHAT_ID)
+                    } catch (_: RuntimeException) {
+                        null
+                    }
+                sendOpenTarget(reply, chatId)
+            }
         }
         return true
     }
@@ -148,6 +157,22 @@ class PanelService : Service() {
                 putParcelableArray(Protocol.KEY_CANDIDATES, list.map { it.toBundle() }.toTypedArray())
             }
         deliver(client, Protocol.MSG_CANDIDATES, data)
+    }
+
+    /**
+     * Hands the app the action that opens [chatId], when the notification has
+     * one. Only a conversation this app registered for is answered: the
+     * action is LINE's own and is not handed out for any other chat.
+     */
+    private fun sendOpenTarget(client: Messenger, chatId: String?) {
+        val watched = chatId != null && clients[client]?.chatIds?.contains(chatId) == true
+        val data =
+            Bundle().apply {
+                putInt(Protocol.KEY_PROTOCOL, Protocol.VERSION)
+                putString(Protocol.KEY_CHAT_ID, chatId)
+                if (watched) Runtime.intents.forChat(chatId!!)?.let { putParcelable(Protocol.KEY_OPEN_INTENT, it) }
+            }
+        deliver(client, Protocol.MSG_OPEN_TARGET, data)
     }
 
     private fun deliver(client: Messenger, what: Int, data: Bundle) {
