@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
 import 'package:session_timer/features/flash/flash_overlay.dart';
+import 'package:session_timer/features/panels/orientation_toggle_button.dart';
 import 'package:session_timer/features/panels/panel_edit_mode.dart';
 import 'package:session_timer/features/panels/panel_edit_toolbar.dart';
 import 'package:session_timer/features/panels/panel_grid.dart';
@@ -36,7 +37,7 @@ class ClockScreen extends ConsumerWidget {
               // top of it.
               const FlashOverlay(),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Column(
                   children: [
                     if (editing)
@@ -48,6 +49,10 @@ class ClockScreen extends ConsumerWidget {
                       const Row(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
+                          SizedBox(
+                            width: kMinInteractiveDimension,
+                            child: OrientationToggleButton(),
+                          ),
                           SizedBox(
                             width: kMinInteractiveDimension,
                             child: PanelEditButton(),

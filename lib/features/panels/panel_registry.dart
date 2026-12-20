@@ -15,6 +15,18 @@ import 'package:session_timer/features/timer/timer_section.dart';
 /// has always had and only its overall size follows the cell.
 const panelDesignWidth = 350.0;
 
+/// The narrowest width a panel is laid out at. Below it the panel is laid out
+/// at this width and scaled down to fit instead.
+const minPanelDesignWidth = 220.0;
+
+/// The width to lay a panel out at when its cell is [cellWidth] wide: the
+/// cell's own width when that is between [minPanelDesignWidth] and
+/// [panelDesignWidth] (so a narrow cell gets a panel drawn at full size, not a
+/// wide one scaled down), [panelDesignWidth] when the cell is wider (the
+/// panel is scaled up).
+double panelDesignWidthFor(double cellWidth) =>
+    cellWidth.clamp(minPanelDesignWidth, panelDesignWidth);
+
 typedef PanelBuilder = Widget Function(PanelKind kind);
 
 /// The widget for each [PanelKind].

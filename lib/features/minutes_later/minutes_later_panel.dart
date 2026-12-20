@@ -46,8 +46,13 @@ class MinutesLaterPanel extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          // Wraps onto a second line when the panel is narrow, rather than
+          // overflowing.
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 6,
             children: [
               _StepButton(
                 key: const Key('minutesLaterMinus'),
@@ -57,8 +62,7 @@ class MinutesLaterPanel extends ConsumerWidget {
                 onHoldStep: () => notifier.addMinutes(-minutesLaterHoldStep),
                 holdLabel: '$minutesLaterHoldStep分減らす',
               ),
-              for (final preset in minutesLaterPresets) ...[
-                const SizedBox(width: 6),
+              for (final preset in minutesLaterPresets)
                 _StepButton(
                   key: Key('minutesLaterPreset$preset'),
                   label: '$preset',
@@ -66,8 +70,6 @@ class MinutesLaterPanel extends ConsumerWidget {
                   selected: settings.minutes == preset,
                   onTap: () => notifier.setMinutes(preset),
                 ),
-              ],
-              const SizedBox(width: 6),
               _StepButton(
                 key: const Key('minutesLaterPlus'),
                 label: '+1',

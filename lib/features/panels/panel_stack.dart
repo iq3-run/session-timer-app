@@ -6,8 +6,10 @@ import 'package:session_timer/features/panels/panel_registry.dart';
 /// Draws each panel of [layout] on its cells of a grid whose cells are
 /// [cellWidth] × [cellHeight].
 ///
-/// A panel is laid out at [panelDesignWidth] and then scaled uniformly to fit
-/// its cell: it shrinks when the cell is small and grows with a larger one.
+/// A panel is laid out at [panelDesignWidth] (or at the cell's own width when
+/// that is narrower, down to [minPanelDesignWidth]) and then scaled uniformly
+/// to fit its cell: it shrinks when the cell is small and grows with a larger
+/// one.
 /// A [PanelKind.scrollable] panel (a list that grows) is scaled to the cell's
 /// width only and scrolls vertically, so a long list stays readable.
 ///
@@ -46,7 +48,9 @@ class PanelStack extends StatelessWidget {
                 child: _fit(
                   placement.kind,
                   SizedBox(
-                    width: panelDesignWidth,
+                    width: panelDesignWidthFor(
+                      placement.colSpan * cellWidth,
+                    ),
                     child: panelBuilder(placement.kind),
                   ),
                 ),

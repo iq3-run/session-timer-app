@@ -112,6 +112,28 @@ class PanelLayout {
   final int rows;
   final List<PanelPlacement> placements;
 
+  /// The same layout on a grid twice as wide, every panel as wide as before
+  /// on screen (twice the cells). Null when that is more columns than a grid
+  /// may have.
+  PanelLayout? withDoubledColumns() {
+    if (columns * 2 > maxPanelGridColumns) return null;
+    return PanelLayout(
+      columns: columns * 2,
+      rows: rows,
+      placements: [
+        for (final p in placements)
+          PanelPlacement(
+            id: p.id,
+            kind: p.kind,
+            col: p.col * 2,
+            row: p.row,
+            colSpan: p.colSpan * 2,
+            rowSpan: p.rowSpan,
+          ),
+      ],
+    );
+  }
+
   /// Whether this layout would be read back from storage exactly as it is:
   /// a usable grid size, at least one placement, and every placement inside
   /// the grid with a unique id and no overlap. An empty layout is not valid.

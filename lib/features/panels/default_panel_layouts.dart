@@ -66,9 +66,11 @@ const defaultPortraitLayout = PanelLayout(
   ],
 );
 
-/// Landscape: three columns, so everything fits without scrolling.
+/// Landscape: three columns of panels, each four cells wide like the portrait
+/// one (so a panel has the same size in cells in both orientations), on a grid
+/// of twelve cells across so there is room to add and move panels.
 const defaultLandscapeLayout = PanelLayout(
-  columns: 6,
+  columns: 12,
   rows: 12,
   placements: [
     PanelPlacement(
@@ -76,7 +78,7 @@ const defaultLandscapeLayout = PanelLayout(
       kind: PanelKind.clock,
       col: 0,
       row: 0,
-      colSpan: 2,
+      colSpan: 4,
       rowSpan: 6,
     ),
     PanelPlacement(
@@ -84,47 +86,47 @@ const defaultLandscapeLayout = PanelLayout(
       kind: PanelKind.completion,
       col: 0,
       row: 6,
-      colSpan: 2,
+      colSpan: 4,
       rowSpan: 6,
     ),
     PanelPlacement(
       id: 4,
       kind: PanelKind.stopwatch,
-      col: 2,
+      col: 4,
       row: 0,
-      colSpan: 2,
+      colSpan: 4,
       rowSpan: 6,
     ),
     PanelPlacement(
       id: 5,
       kind: PanelKind.timer,
-      col: 2,
+      col: 4,
       row: 6,
-      colSpan: 2,
+      colSpan: 4,
       rowSpan: 6,
     ),
     PanelPlacement(
       id: 3,
       kind: PanelKind.targets,
-      col: 4,
+      col: 8,
       row: 0,
-      colSpan: 2,
+      colSpan: 4,
       rowSpan: 4,
     ),
     PanelPlacement(
       id: 7,
       kind: PanelKind.minutesLater,
-      col: 4,
+      col: 8,
       row: 4,
-      colSpan: 2,
+      colSpan: 4,
       rowSpan: 6,
     ),
     PanelPlacement(
       id: 6,
       kind: PanelKind.flashPoints,
-      col: 4,
+      col: 8,
       row: 10,
-      colSpan: 2,
+      colSpan: 4,
       rowSpan: 2,
     ),
   ],
@@ -200,7 +202,7 @@ const defaultPortraitAnalogLayout = PanelLayout(
 /// Landscape with the analog dial in place of the digital clock, above the
 /// completion countdown.
 const defaultLandscapeAnalogLayout = PanelLayout(
-  columns: 6,
+  columns: 12,
   rows: 12,
   placements: [
     PanelPlacement(
@@ -208,7 +210,7 @@ const defaultLandscapeAnalogLayout = PanelLayout(
       kind: PanelKind.analogClock,
       col: 0,
       row: 0,
-      colSpan: 2,
+      colSpan: 4,
       rowSpan: 8,
     ),
     PanelPlacement(
@@ -216,47 +218,47 @@ const defaultLandscapeAnalogLayout = PanelLayout(
       kind: PanelKind.completion,
       col: 0,
       row: 8,
-      colSpan: 2,
+      colSpan: 4,
       rowSpan: 4,
     ),
     PanelPlacement(
       id: 4,
       kind: PanelKind.stopwatch,
-      col: 2,
+      col: 4,
       row: 0,
-      colSpan: 2,
+      colSpan: 4,
       rowSpan: 6,
     ),
     PanelPlacement(
       id: 5,
       kind: PanelKind.timer,
-      col: 2,
+      col: 4,
       row: 6,
-      colSpan: 2,
+      colSpan: 4,
       rowSpan: 6,
     ),
     PanelPlacement(
       id: 3,
       kind: PanelKind.targets,
-      col: 4,
+      col: 8,
       row: 0,
-      colSpan: 2,
+      colSpan: 4,
       rowSpan: 4,
     ),
     PanelPlacement(
       id: 7,
       kind: PanelKind.minutesLater,
-      col: 4,
+      col: 8,
       row: 4,
-      colSpan: 2,
+      colSpan: 4,
       rowSpan: 6,
     ),
     PanelPlacement(
       id: 6,
       kind: PanelKind.flashPoints,
-      col: 4,
+      col: 8,
       row: 10,
-      colSpan: 2,
+      colSpan: 4,
       rowSpan: 2,
     ),
   ],
