@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
@@ -117,14 +120,38 @@ Future<void> openLineChat(
 ) async {
   if (!_opening.add(chatId)) return;
   try {
-    final result = await ref.read(lineUnreadBridgeProvider).openChat(chatId);
-    if (result == LineOpenResult.unavailable && context.mounted) {
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(const SnackBar(content: Text('LINE を開けませんでした')));
+    final bridge = ref.read(lineUnreadBridgeProvider);
+    final result = await bridge.openChat(chatId);
+    if (result == LineOpenResult.unavailable) {
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('LINE を開けませんでした')));
+      }
+    } else {
+      // The user is going to read it: only now does the count start again.
+      await bridge.markRead(chatId);
     }
   } finally {
     _opening.remove(chatId);
+  }
+}
+
+/// Takes [chatId] as read without opening LINE.
+Future<void> markLineRead(
+  BuildContext context,
+  WidgetRef ref,
+  String chatId,
+) async {
+  unawaited(HapticFeedback.mediumImpact());
+  await ref.read(lineUnreadBridgeProvider).markRead(chatId);
+  if (context.mounted) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(
+        content: Text('既読にしました'),
+        duration: Duration(seconds: 2),
+      ),
+    );
   }
 }
 
@@ -155,9 +182,10 @@ class _ChatRow extends ConsumerWidget {
     return MergeSemantics(
       child: Semantics(
         button: true,
-        hint: 'LINE を開く',
+        hint: 'LINE を開く。長押しで既読にする',
         child: InkWell(
           onTap: () => openLineChat(context, ref, chatId),
+          onLongPress: () => markLineRead(context, ref, chatId),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(

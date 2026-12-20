@@ -55,6 +55,9 @@ class LineUnreadBridge(private val context: Context) :
 
     private val openWaiters = ArrayDeque<OpenWaiter>()
 
+    /** `markRead` calls made while the add-on was not reachable, sent after the next registration. */
+    private val pendingMarkRead = LinkedHashSet<String>()
+
     /** The add-on answered with another protocol version: it would ignore `openChat`. */
     private var addonIncompatible = false
 
@@ -74,6 +77,13 @@ class LineUnreadBridge(private val context: Context) :
                 result.success(null)
             }
             "listCandidates" -> listCandidates(result)
+            "markRead" -> {
+                val chatId = call.argument<String>("chatId")
+                if (chatId.isNullOrBlank()) result.error("badArguments", "chatId is missing", null) else {
+                    markRead(chatId)
+                    result.success(null)
+                }
+            }
             "openChat" -> {
                 val chatId = call.argument<String>("chatId")
                 if (chatId.isNullOrBlank()) result.error("badArguments", "chatId is missing", null) else openChat(chatId, result)
@@ -136,6 +146,7 @@ class LineUnreadBridge(private val context: Context) :
 
     private fun disconnect() {
         registration = null
+        pendingMarkRead.clear()
         service?.let { target ->
             try {
                 target.send(Message.obtain(null, MSG_UNREGISTER).apply { replyTo = inbox })
@@ -167,6 +178,24 @@ class LineUnreadBridge(private val context: Context) :
         } else {
             bind()
         }
+    }
+
+    /** Asks the add-on to count [chatId] from none again. Nothing to do when it is not there. */
+    private fun markRead(chatId: String) {
+        if (registration == null || addonIncompatible) return
+        if (service == null) {
+            // Rebinding or registering again: send it once the add-on is back.
+            if (pendingMarkRead.size < MAX_TARGETS) pendingMarkRead.add(chatId)
+            return
+        }
+        sendMarkRead(chatId)
+    }
+
+    private fun sendMarkRead(chatId: String) {
+        send(MSG_MARK_READ, Bundle().apply {
+            putInt(KEY_PROTOCOL, PROTOCOL_VERSION)
+            putString(KEY_CHAT_ID, chatId)
+        })
     }
 
     /**
@@ -337,6 +366,10 @@ class LineUnreadBridge(private val context: Context) :
             putInt(KEY_MESSAGE_LIMIT, wanted.messageLimit)
         }
         send(MSG_REGISTER, data)
+        // Messages are handled in order, so the registration is in place first.
+        val pending = pendingMarkRead.toList()
+        pendingMarkRead.clear()
+        pending.forEach { sendMarkRead(it) }
     }
 
     private fun sendListCandidates() {
@@ -444,7 +477,7 @@ class LineUnreadBridge(private val context: Context) :
         const val ADDON_PACKAGE = "com.iq3run.session_timer.addon.line"
         const val ADDON_SERVICE = "com.iq3run.session_timer.addon.line.PanelService"
 
-        const val PROTOCOL_VERSION = 3
+        const val PROTOCOL_VERSION = 4
         const val MAX_TARGETS = 3
         const val MAX_MESSAGES = 20
         const val CANDIDATES_TIMEOUT_MS = 5000L
@@ -462,6 +495,7 @@ class LineUnreadBridge(private val context: Context) :
         const val MSG_UNREGISTER = 2
         const val MSG_LIST_CANDIDATES = 3
         const val MSG_OPEN_CHAT = 4
+        const val MSG_MARK_READ = 5
 
         // Add-on -> app.
         const val MSG_STATE = 101

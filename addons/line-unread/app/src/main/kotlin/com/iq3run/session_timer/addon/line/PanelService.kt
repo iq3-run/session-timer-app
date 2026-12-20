@@ -31,9 +31,7 @@ class PanelService : Service() {
         val messageLimit: Int,
     )
 
-    private val main = Handler(Looper.getMainLooper())
     private val clients = LinkedHashMap<Messenger, Registration>()
-    private val push = Runnable { pushToClients() }
     private val messenger = Messenger(Handler(Looper.getMainLooper()) { handle(it) })
 
     override fun onCreate() {
@@ -49,7 +47,6 @@ class PanelService : Service() {
     }
 
     override fun onDestroy() {
-        main.removeCallbacks(push)
         Runtime.detach(this)
         super.onDestroy()
     }
@@ -81,10 +78,22 @@ class PanelService : Service() {
                 clients[reply] = registration
                 requestRebindIfNeeded()
                 send(reply, clients.getValue(reply))
-                scheduleNext()
             }
             Protocol.MSG_UNREGISTER -> clients.remove(reply)
             Protocol.MSG_LIST_CANDIDATES -> sendCandidates(reply)
+            Protocol.MSG_MARK_READ -> {
+                val chatId =
+                    try {
+                        msg.data.getString(Protocol.KEY_CHAT_ID)
+                    } catch (_: RuntimeException) {
+                        null
+                    }
+                // Only a conversation this app registered for can be marked read.
+                if (chatId != null && clients[reply]?.chatIds?.contains(chatId) == true) {
+                    Runtime.tracker.markRead(chatId)
+                    pushToClients()
+                }
+            }
             Protocol.MSG_OPEN_CHAT -> {
                 val chatId =
                     try {
@@ -100,24 +109,10 @@ class PanelService : Service() {
 
     /** Sends the current state to every registered app. */
     fun pushToClients() {
-        main.removeCallbacks(push)
-        // Apply due resets even when no row is read (no targets, access off), so
-        // scheduleNext does not keep finding an already-past change time.
-        Runtime.tracker.expire(System.currentTimeMillis())
         for ((client, registration) in clients.entries.toList()) send(client, registration)
-        scheduleNext()
-    }
-
-    private fun scheduleNext() {
-        main.removeCallbacks(push)
-        if (clients.isEmpty()) return
-        val now = System.currentTimeMillis()
-        val at = Runtime.tracker.nextChangeAt() ?: return
-        main.postDelayed(push, (at - now).coerceAtLeast(0L) + 20L)
     }
 
     private fun send(client: Messenger, registration: Registration) {
-        val now = System.currentTimeMillis()
         val granted = isAccessGranted()
         val status =
             when {
@@ -130,7 +125,6 @@ class PanelService : Service() {
                 Runtime.tracker.rows(
                     registration.chatIds,
                     registration.includeBody,
-                    now,
                     registration.messageLimit,
                 )
             } else {
@@ -146,7 +140,7 @@ class PanelService : Service() {
     }
 
     private fun sendCandidates(client: Messenger) {
-        val list = Runtime.tracker.candidates(System.currentTimeMillis())
+        val list = Runtime.tracker.candidates()
         val data =
             Bundle().apply {
                 putInt(Protocol.KEY_PROTOCOL, Protocol.VERSION)

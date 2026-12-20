@@ -41,7 +41,7 @@ class ListenerService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (sbn.packageName != LINE_PACKAGE) return
-        Runtime.tracker.onRemoved(sbn.key, System.currentTimeMillis())
+        Runtime.tracker.onRemoved(sbn.key)
         Runtime.intents.remove(sbn.key)
         Runtime.changed()
     }

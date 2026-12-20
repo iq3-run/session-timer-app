@@ -462,6 +462,8 @@ void main() {
       await tester.tap(find.byKey(const Key('lineUnreadRow_b')));
       await tester.pumpAndSettle();
       expect(bridge.opened, ['b']);
+      // Opening LINE is what takes the conversation as read.
+      expect(bridge.markedRead, ['b']);
       expect(find.byType(SnackBar), findsNothing);
     });
 
@@ -488,6 +490,7 @@ void main() {
       await tester.tap(find.byKey(const Key('lineUnreadRow_a')));
       await tester.pumpAndSettle();
       expect(bridge.opened, ['a']);
+      expect(bridge.markedRead, ['a']);
       expect(find.byType(SnackBar), findsNothing);
     });
 
@@ -498,6 +501,21 @@ void main() {
       await tester.tap(find.byKey(const Key('lineUnreadRow_a')));
       await tester.pumpAndSettle();
       expect(find.text('LINE を開けませんでした'), findsOneWidget);
+      // LINE was not opened, so nothing was read.
+      expect(bridge.markedRead, isEmpty);
+    });
+
+    testWidgets('a long press takes it as read without opening LINE', (
+      tester,
+    ) async {
+      final bridge = await _pump(tester, chats: ['a', 'b']);
+      await _push(tester, bridge, ready);
+      await tester.longPress(find.byKey(const Key('lineUnreadRow_b')));
+      await tester.pump();
+      expect(bridge.markedRead, ['b']);
+      expect(bridge.opened, isEmpty);
+      expect(find.text('既読にしました'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 3));
     });
 
     testWidgets('a second tap while one is pending does not open twice', (
@@ -549,7 +567,7 @@ void main() {
       final node = tester.getSemantics(
         find.bySemanticsLabel(RegExp('グループA.*約 3 件', dotAll: true)),
       );
-      expect(node.hint, 'LINE を開く');
+      expect(node.hint, 'LINE を開く。長押しで既読にする');
       expect(node.flagsCollection.isButton, isTrue);
       handle.dispose();
     });
