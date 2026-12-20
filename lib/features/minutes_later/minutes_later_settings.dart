@@ -3,7 +3,13 @@ const maxMinutesLater = 720;
 const defaultMinutesLater = 10;
 
 /// Quick picks shown next to the stepper.
-const minutesLaterPresets = [5, 10, 15, 30];
+const minutesLaterPresets = [15, 30, 60, 90];
+
+/// How many minutes holding the +1/−1 button steps at a time.
+const minutesLaterHoldStep = 5;
+
+/// How often a held +1/−1 button repeats its step.
+const minutesLaterHoldInterval = Duration(milliseconds: 150);
 
 /// What the "○分後の時刻" panel is set to: how many minutes ahead, and
 /// whether the result is rounded up to a multiple of five minutes.

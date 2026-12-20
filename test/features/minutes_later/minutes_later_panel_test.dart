@@ -1,8 +1,10 @@
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/clock/now_provider.dart';
 import 'package:session_timer/features/minutes_later/minutes_later_panel.dart';
+import 'package:session_timer/features/minutes_later/minutes_later_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _pump(WidgetTester tester, DateTime now) async {
@@ -42,6 +44,21 @@ void main() {
 
     expect(_label(tester), '30分後の時刻');
     expect(_value(tester), '1:51');
+
+    await tester.tap(find.byKey(const Key('minutesLaterPreset90')));
+    await tester.pumpAndSettle();
+    expect(_label(tester), '90分後の時刻');
+    expect(_value(tester), '2:51');
+  });
+
+  testWidgets('the presets are 15, 30, 60 and 90', (tester) async {
+    await _pump(tester, now);
+    for (final preset in [15, 30, 60, 90]) {
+      expect(find.byKey(Key('minutesLaterPreset$preset')), findsOneWidget);
+    }
+    for (final gone in [5, 10]) {
+      expect(find.byKey(Key('minutesLaterPreset$gone')), findsNothing);
+    }
   });
 
   testWidgets('the 1-minute buttons step the minutes', (tester) async {
@@ -103,11 +120,13 @@ void main() {
       'use as selected', (tester) async {
     final handle = tester.ensureSemantics();
     await _pump(tester, now);
+    await tester.tap(find.byKey(const Key('minutesLaterPreset30')));
+    await tester.pumpAndSettle();
 
     expect(
-      tester.getSemantics(find.byKey(const Key('minutesLaterPreset10'))),
+      tester.getSemantics(find.byKey(const Key('minutesLaterPreset30'))),
       matchesSemantics(
-        label: '10分後に設定',
+        label: '30分後に設定',
         isButton: true,
         isSelected: true,
         hasSelectedState: true,
@@ -115,14 +134,116 @@ void main() {
       ),
     );
     expect(
-      tester.getSemantics(find.byKey(const Key('minutesLaterPreset5'))),
+      tester.getSemantics(find.byKey(const Key('minutesLaterPreset15'))),
       matchesSemantics(
-        label: '5分後に設定',
+        label: '15分後に設定',
         isButton: true,
         hasSelectedState: true,
         hasTapAction: true,
       ),
     );
     handle.dispose();
+  });
+
+  testWidgets('the 1-minute buttons also offer a long-press step to '
+      'assistive technology', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _pump(tester, now);
+    for (final key in ['minutesLaterPlus', 'minutesLaterMinus']) {
+      expect(
+        tester.getSemantics(find.byKey(Key(key))),
+        matchesSemantics(
+          label: key == 'minutesLaterPlus' ? '1分増やす' : '1分減らす',
+          isButton: true,
+          hasSelectedState: true,
+          hasTapAction: true,
+          hasLongPressAction: true,
+        ),
+      );
+    }
+    handle.dispose();
+  });
+
+  group('holding +1 / −1', () {
+    Future<TestGesture> hold(WidgetTester tester, String key) async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(Key(key))),
+      );
+      // Until the press counts as a long one.
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 20));
+      return gesture;
+    }
+
+    testWidgets('steps 5 minutes at once, then keeps going while held', (
+      tester,
+    ) async {
+      await _pump(tester, now);
+      final gesture = await hold(tester, 'minutesLaterPlus');
+      await tester.pump();
+      expect(_label(tester), '15分後の時刻');
+
+      await tester.pump(minutesLaterHoldInterval);
+      expect(_label(tester), '20分後の時刻');
+      await tester.pump(minutesLaterHoldInterval * 2);
+      expect(_label(tester), '30分後の時刻');
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+      // Let go: it stops, and the release is not also a tap (+1).
+      expect(_label(tester), '30分後の時刻');
+      await tester.pump(minutesLaterHoldInterval * 5);
+      expect(_label(tester), '30分後の時刻');
+    });
+
+    testWidgets('minus steps down by 5 and stops at the lower limit', (
+      tester,
+    ) async {
+      await _pump(tester, now);
+      final gesture = await hold(tester, 'minutesLaterMinus');
+      await tester.pump();
+      expect(_label(tester), '5分後の時刻');
+      await tester.pump(minutesLaterHoldInterval * 3);
+      expect(_label(tester), '1分後の時刻');
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_label(tester), '1分後の時刻');
+    });
+
+    testWidgets('a short tap still steps one minute', (tester) async {
+      await _pump(tester, now);
+      await tester.tap(find.byKey(const Key('minutesLaterPlus')));
+      await tester.pumpAndSettle();
+      expect(_label(tester), '11分後の時刻');
+    });
+
+    testWidgets('holding a preset still selects it', (tester) async {
+      await _pump(tester, now);
+      final gesture = await hold(tester, 'minutesLaterPreset60');
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_label(tester), '60分後の時刻');
+    });
+
+    testWidgets('a cancelled press ends the hold', (tester) async {
+      await _pump(tester, now);
+      final gesture = await hold(tester, 'minutesLaterPlus');
+      await tester.pump();
+      expect(_label(tester), '15分後の時刻');
+      await gesture.cancel();
+      await tester.pump(minutesLaterHoldInterval * 5);
+      expect(_label(tester), '15分後の時刻');
+    });
+
+    testWidgets('the repeat stops when the panel goes away mid-hold', (
+      tester,
+    ) async {
+      await _pump(tester, now);
+      await hold(tester, 'minutesLaterPlus');
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      // A timer left running would fail the test here.
+      await tester.pump(minutesLaterHoldInterval * 3);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
