@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,8 +10,25 @@ import 'package:session_timer/features/completion/completion_time_controller.dar
 import 'package:session_timer/features/flash/flash_points_controller.dart';
 import 'package:session_timer/features/flash/flash_queue_controller.dart';
 
+/// The most chips shown at once. A narrower row shows fewer: see
+/// [flashChipsThatFit].
 const _visibleChipCount = 3;
 const _idleRevertDelay = Duration(seconds: 5);
+
+/// How many chips (1 to [maxCount]) fit in [available] pixels when each is
+/// [chipWidth] wide and [reserved] pixels go to the paging marks at the ends.
+/// At least one is always shown, even when it does not fully fit: showing
+/// nothing would hide the flash points altogether.
+int flashChipsThatFit({
+  required double available,
+  required double chipWidth,
+  required double reserved,
+  int maxCount = _visibleChipCount,
+}) {
+  if (!available.isFinite) return maxCount;
+  final fits = ((available - reserved) / chipWidth).floor();
+  return fits.clamp(1, maxCount);
+}
 
 List<int> _sortDescending(List<int> minutes) =>
     [...minutes]..sort((a, b) => b.compareTo(a));
@@ -51,25 +69,46 @@ class _FlashPointsChipRowState extends ConsumerState<FlashPointsChipRow> {
     final now = watchNow(ref);
     final firedIds = ref.watch(flashQueueControllerProvider).firedIds;
     final targetEpochMs = target.millisecondsSinceEpoch;
-    // Reclamped on every build, not just when _onSwipe sets it — the
-    // settings sheet can shrink the point list out from under an active
-    // custom window at any time, and a stale out-of-range _windowStart
-    // would otherwise render zero chips until the 5s idle revert fires.
-    final windowStart =
-        (_windowStart ??
-                _defaultWindowStart(sortedPoints, targetEpochMs, firedIds))
-            .clamp(0, _maxWindowStart(sortedPoints));
-
-    return GestureDetector(
-      onHorizontalDragEnd: (details) =>
-          _onSwipe(details, sortedPoints, windowStart),
-      child: _ChipRowContent(
-        sortedPoints: sortedPoints,
-        target: target,
-        now: now,
-        firedIds: firedIds,
-        windowStart: windowStart,
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final count = flashChipsThatFit(
+          available: constraints.maxWidth,
+          chipWidth: _widestChipWidth(
+            context,
+            sortedPoints,
+            target: target,
+            now: now,
+            firedIds: firedIds,
+          ),
+          reserved: 2 * _pagingMarkWidth(context),
+        );
+        // Reclamped on every build, not just when _onSwipe sets it — the
+        // settings sheet can shrink the point list out from under an active
+        // custom window at any time, and a stale out-of-range _windowStart
+        // would otherwise render zero chips until the 5s idle revert fires.
+        // The same goes for the row getting narrower (a rotation).
+        final windowStart =
+            (_windowStart ??
+                    _defaultWindowStart(
+                      sortedPoints,
+                      targetEpochMs,
+                      firedIds,
+                      count,
+                    ))
+                .clamp(0, _maxWindowStart(sortedPoints, count));
+        return GestureDetector(
+          onHorizontalDragEnd: (details) =>
+              _onSwipe(details, sortedPoints, windowStart, count),
+          child: _ChipRowContent(
+            sortedPoints: sortedPoints,
+            target: target,
+            now: now,
+            firedIds: firedIds,
+            windowStart: windowStart,
+            visibleCount: count,
+          ),
+        );
+      },
     );
   }
 
@@ -77,11 +116,12 @@ class _FlashPointsChipRowState extends ConsumerState<FlashPointsChipRow> {
     List<int> sortedPoints,
     int targetEpochMs,
     Set<String> firedIds,
+    int count,
   ) {
     final firstPending = sortedPoints.indexWhere(
       (m) => !firedIds.contains('completion:$targetEpochMs:$m'),
     );
-    final maxStart = _maxWindowStart(sortedPoints);
+    final maxStart = _maxWindowStart(sortedPoints, count);
     if (firstPending == -1) return maxStart;
     return firstPending.clamp(0, maxStart);
   }
@@ -90,12 +130,13 @@ class _FlashPointsChipRowState extends ConsumerState<FlashPointsChipRow> {
     DragEndDetails details,
     List<int> sortedPoints,
     int currentWindowStart,
+    int count,
   ) {
     final velocity = details.primaryVelocity ?? 0;
     if (velocity == 0) return;
 
-    final maxStart = _maxWindowStart(sortedPoints);
-    final step = velocity < 0 ? _visibleChipCount : -_visibleChipCount;
+    final maxStart = _maxWindowStart(sortedPoints, count);
+    final step = velocity < 0 ? count : -count;
     setState(
       () => _windowStart = (currentWindowStart + step).clamp(0, maxStart),
     );
@@ -106,10 +147,83 @@ class _FlashPointsChipRowState extends ConsumerState<FlashPointsChipRow> {
     });
   }
 
-  int _maxWindowStart(List<int> sortedPoints) =>
-      sortedPoints.length > _visibleChipCount
-      ? sortedPoints.length - _visibleChipCount
-      : 0;
+  int _maxWindowStart(List<int> sortedPoints, int count) =>
+      sortedPoints.length > count ? sortedPoints.length - count : 0;
+}
+
+String _chipLabelText(int minutesBefore) => '残$minutesBefore分フラッシュ';
+
+const _chipLabelStyle = TextStyle(fontSize: 11);
+const _chipValueStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w600);
+
+// Everything around a chip's text: padding 8 + 8, border 1 + 1, margin 3 + 3.
+const _chipExtraWidth = 24.0;
+
+/// What a chip counts down: the time left until [minutesBefore] minutes
+/// before [target], never below zero.
+Duration _remainingUntil(DateTime target, DateTime now, int minutesBefore) {
+  final instant = target.subtract(Duration(minutes: minutesBefore));
+  return instant.isBefore(now) ? Duration.zero : instant.difference(now);
+}
+
+String _chipValueText(bool fired, Duration remaining) =>
+    fired ? '済' : formatCountdown(remaining);
+
+/// The width of the widest chip, measuring the texts the chips really show
+/// (their labels and countdowns, with the real font and text scale), so the
+/// count of chips that fit is right on a device. A countdown can be long
+/// when the completion time is days away.
+double _widestChipWidth(
+  BuildContext context,
+  List<int> sortedPoints, {
+  required DateTime target,
+  required DateTime now,
+  required Set<String> firedIds,
+}) {
+  final base = DefaultTextStyle.of(context).style;
+  final scaler = MediaQuery.textScalerOf(context);
+  final targetEpochMs = target.millisecondsSinceEpoch;
+  double measure(String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: base.merge(style)),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
+  var widest = 0.0;
+  for (final m in sortedPoints) {
+    final fired = firedIds.contains('completion:$targetEpochMs:$m');
+    widest = math.max(
+      widest,
+      math.max(
+        measure(_chipLabelText(m), _chipLabelStyle),
+        measure(
+          _chipValueText(fired, _remainingUntil(target, now, m)),
+          _chipValueStyle,
+        ),
+      ),
+    );
+  }
+  return widest.ceilToDouble() + _chipExtraWidth;
+}
+
+/// The width one paging mark ("…" or the empty spacer) takes at an end.
+double _pagingMarkWidth(BuildContext context) {
+  final painter = TextPainter(
+    text: TextSpan(text: '…', style: DefaultTextStyle.of(context).style),
+    textDirection: TextDirection.ltr,
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  // The mark has 2 of padding on each side; the empty spacer is 12 wide.
+  return math.max(12, width + 4).ceilToDouble();
 }
 
 class _ChipRowContent extends StatelessWidget {
@@ -119,6 +233,7 @@ class _ChipRowContent extends StatelessWidget {
     required this.now,
     required this.firedIds,
     required this.windowStart,
+    required this.visibleCount,
   });
 
   final List<int> sortedPoints;
@@ -126,27 +241,32 @@ class _ChipRowContent extends StatelessWidget {
   final DateTime now;
   final Set<String> firedIds;
   final int windowStart;
+  final int visibleCount;
 
   @override
   Widget build(BuildContext context) {
     final targetEpochMs = target.millisecondsSinceEpoch;
-    final visible = sortedPoints.skip(windowStart).take(_visibleChipCount);
+    final visible = sortedPoints.skip(windowStart).take(visibleCount);
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        _Ellipsis(visible: windowStart > 0),
-        for (final m in visible)
-          _FlashPointChip(
-            minutesBefore: m,
-            target: target,
-            now: now,
-            fired: firedIds.contains('completion:$targetEpochMs:$m'),
-          ),
-        _Ellipsis(
-          visible: windowStart + _visibleChipCount < sortedPoints.length,
-        ),
-      ],
+    // scaleDown: with a big text scale one chip alone can be wider than the
+    // row, and it then shrinks to fit instead of overflowing. Otherwise the
+    // row is not scaled.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _Ellipsis(visible: windowStart > 0),
+          for (final m in visible)
+            _FlashPointChip(
+              minutesBefore: m,
+              target: target,
+              now: now,
+              fired: firedIds.contains('completion:$targetEpochMs:$m'),
+            ),
+          _Ellipsis(visible: windowStart + visibleCount < sortedPoints.length),
+        ],
+      ),
     );
   }
 }
@@ -181,10 +301,7 @@ class _FlashPointChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final instant = target.subtract(Duration(minutes: minutesBefore));
-    final remaining = instant.isBefore(now)
-        ? Duration.zero
-        : instant.difference(now);
+    final remaining = _remainingUntil(target, now, minutesBefore);
     final color = fired ? SessionTimerColors.red : SessionTimerColors.muted;
 
     return Container(
@@ -198,15 +315,13 @@ class _FlashPointChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            '残$minutesBefore分フラッシュ',
-            style: TextStyle(color: color, fontSize: 11),
+            _chipLabelText(minutesBefore),
+            style: _chipLabelStyle.copyWith(color: color),
           ),
           Text(
-            fired ? '済' : formatCountdown(remaining),
-            style: TextStyle(
+            _chipValueText(fired, remaining),
+            style: _chipValueStyle.copyWith(
               color: fired ? SessionTimerColors.red : SessionTimerColors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
             ),
           ),
         ],
