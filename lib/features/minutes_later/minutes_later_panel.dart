@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,6 +54,8 @@ class MinutesLaterPanel extends ConsumerWidget {
                 label: '−1',
                 semanticsLabel: '1分減らす',
                 onTap: () => notifier.addMinutes(-1),
+                onHoldStep: () => notifier.addMinutes(-minutesLaterHoldStep),
+                holdLabel: '$minutesLaterHoldStep分減らす',
               ),
               for (final preset in minutesLaterPresets) ...[
                 const SizedBox(width: 6),
@@ -69,6 +73,8 @@ class MinutesLaterPanel extends ConsumerWidget {
                 label: '+1',
                 semanticsLabel: '1分増やす',
                 onTap: () => notifier.addMinutes(1),
+                onHoldStep: () => notifier.addMinutes(minutesLaterHoldStep),
+                holdLabel: '$minutesLaterHoldStep分増やす',
               ),
             ],
           ),
@@ -102,11 +108,13 @@ class MinutesLaterPanel extends ConsumerWidget {
   }
 }
 
-class _StepButton extends StatelessWidget {
+class _StepButton extends StatefulWidget {
   const _StepButton({
     required this.label,
     required this.semanticsLabel,
     required this.onTap,
+    this.onHoldStep,
+    this.holdLabel,
     this.selected = false,
     super.key,
   });
@@ -114,19 +122,64 @@ class _StepButton extends StatelessWidget {
   final String label;
   final String semanticsLabel;
   final VoidCallback onTap;
+
+  /// Called once when the button is pressed and held, and again every
+  /// [minutesLaterHoldInterval] until it is let go. Null for a button that
+  /// only taps.
+  final VoidCallback? onHoldStep;
+
+  /// What holding the button does, announced as its long-press action.
+  final String? holdLabel;
   final bool selected;
 
   @override
+  State<_StepButton> createState() => _StepButtonState();
+}
+
+class _StepButtonState extends State<_StepButton> {
+  Timer? _repeat;
+
+  void _startHold() {
+    final step = widget.onHoldStep;
+    if (step == null) return;
+    step();
+    _repeat?.cancel();
+    _repeat = Timer.periodic(minutesLaterHoldInterval, (_) => step());
+  }
+
+  void _stopHold() {
+    _repeat?.cancel();
+    _repeat = null;
+  }
+
+  @override
+  void dispose() {
+    _stopHold();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final selected = widget.selected;
     return Semantics(
       button: true,
       selected: selected,
-      label: semanticsLabel,
+      label: widget.semanticsLabel,
       excludeSemantics: true,
-      onTap: onTap,
+      onTap: widget.onTap,
+      // A single step for assistive technology, which cannot hold a press.
+      onLongPress: widget.onHoldStep,
+      onLongPressHint: widget.holdLabel,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: widget.onTap,
+        onLongPressStart: widget.onHoldStep == null
+            ? null
+            : (_) => _startHold(),
+        // Only a button that repeats registers a long press at all, so a
+        // long press on a preset still counts as a tap.
+        onLongPressEnd: widget.onHoldStep == null ? null : (_) => _stopHold(),
+        onLongPressCancel: widget.onHoldStep == null ? null : _stopHold,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
           child: Container(
@@ -141,7 +194,7 @@ class _StepButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
-              label,
+              widget.label,
               style: SessionTimerTextStyles.label.copyWith(
                 color: selected ? SessionTimerColors.amber : null,
                 // Not only colour marks the selected preset.
