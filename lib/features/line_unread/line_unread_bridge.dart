@@ -3,6 +3,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:session_timer/features/line_unread/line_unread_models.dart';
 
+/// What [LineUnreadBridge.openChat] managed to open.
+enum LineOpenResult {
+  /// The conversation itself, through the action its notification carries.
+  chat,
+
+  /// LINE, but not that conversation (no notification was showing for it).
+  app,
+
+  /// Nothing: LINE is not installed, or the system refused.
+  unavailable;
+
+  static LineOpenResult fromId(Object? id) => switch (id) {
+    'chat' => LineOpenResult.chat,
+    'app' => LineOpenResult.app,
+    _ => LineOpenResult.unavailable,
+  };
+}
+
 /// The link to the LINE unread add-on, a separate Android app. A type so
 /// tests can supply a fake instead of reaching the platform channel.
 ///
@@ -33,6 +51,11 @@ abstract interface class LineUnreadBridge {
   /// The conversations the add-on has seen. Throws if it cannot be reached
   /// (not installed, access refused, no answer in time).
   Future<List<LineCandidate>> listCandidates();
+
+  /// Opens LINE at the conversation [chatId] when its notification is still
+  /// showing, else at LINE itself. Never throws: a failure comes back as
+  /// [LineOpenResult.unavailable].
+  Future<LineOpenResult> openChat(String chatId);
 }
 
 const lineUnreadMethodChannelName = 'session_timer/line_unread';
@@ -87,6 +110,21 @@ class MethodChannelLineUnreadBridge implements LineUnreadBridge {
         if (item is Map) ?LineCandidate.fromMap(item),
     ];
   }
+
+  @override
+  Future<LineOpenResult> openChat(String chatId) async {
+    try {
+      return LineOpenResult.fromId(
+        await _method.invokeMethod<String>('openChat', <String, Object>{
+          'chatId': chatId,
+        }),
+      );
+    } on PlatformException {
+      return LineOpenResult.unavailable;
+    } on MissingPluginException {
+      return LineOpenResult.unavailable;
+    }
+  }
 }
 
 /// Everywhere the add-on cannot run: always reports it as unsupported.
@@ -114,6 +152,10 @@ class UnsupportedLineUnreadBridge implements LineUnreadBridge {
 
   @override
   Future<List<LineCandidate>> listCandidates() async => const [];
+
+  @override
+  Future<LineOpenResult> openChat(String chatId) async =>
+      LineOpenResult.unavailable;
 }
 
 final lineUnreadBridgeProvider = Provider<LineUnreadBridge>(

@@ -16,7 +16,10 @@ class ListenerService : NotificationListenerService() {
         val now = System.currentTimeMillis()
         // Notifications posted before the listener connected.
         for (sbn in activeSafely()) {
-            toEvent(sbn, fromSnapshot = true)?.let { Runtime.tracker.onPosted(it, now) }
+            toEvent(sbn, fromSnapshot = true)?.let {
+                Runtime.tracker.onPosted(it, now)
+                rememberOpener(sbn, it)
+            }
         }
         Runtime.changed()
     }
@@ -25,19 +28,28 @@ class ListenerService : NotificationListenerService() {
         Runtime.listenerConnected = false
         // Without the listener the counts would go stale; start over on reconnect.
         Runtime.tracker.clear()
+        Runtime.intents.clear()
         Runtime.changed()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val event = toEvent(sbn, fromSnapshot = false) ?: return
         Runtime.tracker.onPosted(event, System.currentTimeMillis())
+        rememberOpener(sbn, event)
         Runtime.changed()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (sbn.packageName != LINE_PACKAGE) return
         Runtime.tracker.onRemoved(sbn.key, System.currentTimeMillis())
+        Runtime.intents.remove(sbn.key)
         Runtime.changed()
+    }
+
+    /** The notification's own "open this chat" action, kept so the panel can use it. */
+    private fun rememberOpener(sbn: StatusBarNotification, event: NotificationEvent) {
+        val opener = sbn.notification.contentIntent
+        if (opener == null) Runtime.intents.remove(sbn.key) else Runtime.intents.put(sbn.key, event.chatId, opener)
     }
 
     /** The system can refuse this while unbound or right after access is revoked. */

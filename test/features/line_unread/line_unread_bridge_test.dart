@@ -87,6 +87,37 @@ void main() {
     );
   });
 
+  test('openChat sends the chat id and decodes the answer', () async {
+    Object? sent;
+    for (final (raw, expected) in [
+      ('chat', LineOpenResult.chat),
+      ('app', LineOpenResult.app),
+      ('unavailable', LineOpenResult.unavailable),
+      ('something new', LineOpenResult.unavailable),
+    ]) {
+      answer((call) {
+        expect(call.method, 'openChat');
+        sent = call.arguments;
+        return raw;
+      });
+      expect(await MethodChannelLineUnreadBridge().openChat('c1'), expected);
+      expect(sent, {'chatId': 'c1'});
+    }
+  });
+
+  test('openChat never throws: a failure is "unavailable"', () async {
+    answer((_) => throw PlatformException(code: 'boom'));
+    expect(
+      await MethodChannelLineUnreadBridge().openChat('c1'),
+      LineOpenResult.unavailable,
+    );
+    answer((_) => null);
+    expect(
+      await MethodChannelLineUnreadBridge().openChat('c1'),
+      LineOpenResult.unavailable,
+    );
+  });
+
   test('snapshots decodes what the platform sends', () async {
     messenger.setMockStreamHandler(
       events,
@@ -120,6 +151,7 @@ void main() {
     expect(await bridge.listCandidates(), isEmpty);
     await bridge.connect(chatIds: ['a'], includeBody: false);
     await bridge.disconnect();
+    expect(await bridge.openChat('a'), LineOpenResult.unavailable);
     expect(await bridge.snapshots.isEmpty, isTrue);
   });
 }

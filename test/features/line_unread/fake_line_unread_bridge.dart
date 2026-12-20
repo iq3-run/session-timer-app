@@ -25,6 +25,13 @@ class FakeLineUnreadBridge implements LineUnreadBridge {
   List<LineCandidate> candidates = const [];
   Exception? candidatesError;
 
+  /// The `chatId` of each `openChat`, in order.
+  final opened = <String>[];
+  LineOpenResult openResult = LineOpenResult.chat;
+
+  /// When set, `openChat` waits for it before answering.
+  Future<void>? openGate;
+
   void push(LineUnreadSnapshot snapshot) => _controller.add(snapshot);
 
   void pushError(Object error) => _controller.addError(error);
@@ -63,5 +70,12 @@ class FakeLineUnreadBridge implements LineUnreadBridge {
     final error = candidatesError;
     if (error != null) throw error;
     return candidates;
+  }
+
+  @override
+  Future<LineOpenResult> openChat(String chatId) async {
+    opened.add(chatId);
+    await openGate;
+    return openResult;
   }
 }

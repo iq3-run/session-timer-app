@@ -1,10 +1,12 @@
 package com.iq3run.session_timer
 
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -20,7 +22,7 @@ import io.flutter.plugin.common.MethodChannel
  * The link to the LINE unread add-on (a separate app, `addons/line-unread/`).
  * It binds to the add-on's `PanelService`, registers the conversations to
  * watch, and forwards the counts it gets back to Dart (`LineUnreadBridge` in
- * `lib/features/line_unread/`). Protocol v1: `plans/feat-external-panel.md`.
+ * `lib/features/line_unread/`). Protocol v3: `plans/feat-external-panel.md`.
  *
  * Nothing is stored here. The binding is protected by the signature-level
  * permission `PANEL_DATA`, which this app defines, so the add-on only talks
@@ -48,6 +50,14 @@ class LineUnreadBridge(private val context: Context) :
     /** `listCandidates` calls waiting for an answer, oldest first. */
     private val candidateWaiters = ArrayDeque<MethodChannel.Result>()
 
+    /** `openChat` calls waiting for the add-on's action for their chat, oldest first. */
+    private class OpenWaiter(val chatId: String, val result: MethodChannel.Result)
+
+    private val openWaiters = ArrayDeque<OpenWaiter>()
+
+    /** The add-on answered with another protocol version: it would ignore `openChat`. */
+    private var addonIncompatible = false
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "isAddonInstalled" -> result.success(isAddonInstalled())
@@ -64,6 +74,10 @@ class LineUnreadBridge(private val context: Context) :
                 result.success(null)
             }
             "listCandidates" -> listCandidates(result)
+            "openChat" -> {
+                val chatId = call.argument<String>("chatId")
+                if (chatId.isNullOrBlank()) result.error("badArguments", "chatId is missing", null) else openChat(chatId, result)
+            }
             else -> result.notImplemented()
         }
     }
@@ -80,6 +94,10 @@ class LineUnreadBridge(private val context: Context) :
     fun dispose() {
         disconnect()
         failWaiters("disposed")
+        while (true) {
+            val waiter = openWaiters.removeFirstOrNull() ?: break
+            waiter.result.success(OPEN_UNAVAILABLE)
+        }
         // Nothing is waiting any more, so the binding goes too.
         unbind()
         main.removeCallbacksAndMessages(null)
@@ -151,6 +169,95 @@ class LineUnreadBridge(private val context: Context) :
         }
     }
 
+    /**
+     * Opens the LINE conversation [chatId]: asks the add-on for the action the
+     * conversation's notification carries and sends it from here, where the
+     * app is in front (the add-on is not, and would be refused). With no
+     * action (the notification is gone, the add-on is not connected or does
+     * not answer, or the action was cancelled), LINE itself is started.
+     */
+    private fun openChat(chatId: String, result: MethodChannel.Result) {
+        if (service == null || registration == null || addonIncompatible) {
+            result.success(launchLine())
+            return
+        }
+        val waiter = OpenWaiter(chatId, result)
+        openWaiters.addLast(waiter)
+        main.postDelayed(
+            {
+                if (openWaiters.remove(waiter)) result.success(launchLine())
+            },
+            OPEN_TIMEOUT_MS,
+        )
+        send(MSG_OPEN_CHAT, Bundle().apply {
+            putInt(KEY_PROTOCOL, PROTOCOL_VERSION)
+            putString(KEY_CHAT_ID, chatId)
+        })
+        if (service == null) {
+            // The send failed (the add-on went away).
+            if (openWaiters.remove(waiter)) result.success(launchLine())
+        }
+    }
+
+    /** Nothing is going to answer these: start LINE for each instead of waiting out the timeout. */
+    private fun launchForOpenWaiters() {
+        while (true) {
+            val waiter = openWaiters.removeFirstOrNull() ?: break
+            waiter.result.success(launchLine())
+        }
+    }
+
+    private fun handleOpenTarget(data: Bundle) {
+        val chatId =
+            try {
+                data.getString(KEY_CHAT_ID)
+            } catch (_: RuntimeException) {
+                null
+            }
+        val waiter = openWaiters.firstOrNull { it.chatId == chatId } ?: return
+        openWaiters.remove(waiter)
+        val opener =
+            if (data.getInt(KEY_PROTOCOL) == PROTOCOL_VERSION) openIntentOf(data) else null
+        waiter.result.success(
+            if (opener != null && sendOpener(opener)) OPEN_CHAT else launchLine(),
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun openIntentOf(data: Bundle): PendingIntent? =
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                data.getParcelable(KEY_OPEN_INTENT, PendingIntent::class.java)
+            } else {
+                data.getParcelable(KEY_OPEN_INTENT) as? PendingIntent
+            }
+        } catch (_: RuntimeException) {
+            null
+        }
+
+    /** True when LINE's own action was sent; false when it was cancelled or refused. */
+    private fun sendOpener(opener: PendingIntent): Boolean =
+        try {
+            opener.send()
+            true
+        } catch (_: PendingIntent.CanceledException) {
+            false
+        } catch (_: RuntimeException) {
+            false
+        }
+
+    /** Starts LINE's launcher activity. */
+    private fun launchLine(): String {
+        val intent = context.packageManager.getLaunchIntentForPackage(LINE_PACKAGE)
+            ?: return OPEN_UNAVAILABLE
+        return try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            OPEN_APP
+        } catch (_: RuntimeException) {
+            OPEN_UNAVAILABLE
+        }
+    }
+
     private fun bind() {
         if (connection != null) return
         // The permission protects the add-on's service, not this app's choice of whom to
@@ -171,11 +278,13 @@ class LineUnreadBridge(private val context: Context) :
                 // The system reconnects by itself; onServiceConnected registers again.
                 service = null
                 emitStatus(STATUS_NOT_CONNECTED)
+                launchForOpenWaiters()
             }
 
             override fun onBindingDied(name: ComponentName) {
                 service = null
                 emitStatus(STATUS_NOT_CONNECTED)
+                launchForOpenWaiters()
                 // A dead binding does not come back; start a new one if still wanted.
                 unbind()
                 if (registration != null || candidateWaiters.isNotEmpty()) bind()
@@ -185,6 +294,7 @@ class LineUnreadBridge(private val context: Context) :
                 // Nothing to talk to. Release it, so a later connect can try again.
                 emitStatus(STATUS_NOT_CONNECTED)
                 failWaiters("The add-on did not accept the connection")
+                launchForOpenWaiters()
                 unbind()
             }
         }
@@ -211,6 +321,7 @@ class LineUnreadBridge(private val context: Context) :
         connection?.let { runCatching { context.unbindService(it) } }
         connection = null
         service = null
+        addonIncompatible = false
     }
 
     private fun unbindIfIdle() {
@@ -250,7 +361,11 @@ class LineUnreadBridge(private val context: Context) :
     private fun handleReply(msg: Message): Boolean {
         val data = msg.data
         when (msg.what) {
-            MSG_STATE -> emit(stateMap(data))
+            MSG_STATE -> {
+                addonIncompatible = data.getInt(KEY_PROTOCOL) != PROTOCOL_VERSION
+                emit(stateMap(data))
+            }
+            MSG_OPEN_TARGET -> handleOpenTarget(data)
             MSG_CANDIDATES -> {
                 val waiter = candidateWaiters.removeFirstOrNull()
                 if (waiter != null) {
@@ -329,19 +444,29 @@ class LineUnreadBridge(private val context: Context) :
         const val ADDON_PACKAGE = "com.iq3run.session_timer.addon.line"
         const val ADDON_SERVICE = "com.iq3run.session_timer.addon.line.PanelService"
 
-        const val PROTOCOL_VERSION = 2
+        const val PROTOCOL_VERSION = 3
         const val MAX_TARGETS = 3
         const val MAX_MESSAGES = 20
         const val CANDIDATES_TIMEOUT_MS = 5000L
+        const val OPEN_TIMEOUT_MS = 3000L
+
+        const val LINE_PACKAGE = "jp.naver.line.android"
+
+        // What Dart's LineOpenResult understands.
+        const val OPEN_CHAT = "chat"
+        const val OPEN_APP = "app"
+        const val OPEN_UNAVAILABLE = "unavailable"
 
         // App -> add-on.
         const val MSG_REGISTER = 1
         const val MSG_UNREGISTER = 2
         const val MSG_LIST_CANDIDATES = 3
+        const val MSG_OPEN_CHAT = 4
 
         // Add-on -> app.
         const val MSG_STATE = 101
         const val MSG_CANDIDATES = 102
+        const val MSG_OPEN_TARGET = 103
 
         const val KEY_PROTOCOL = "protocol"
         const val KEY_CHAT_IDS = "chatIds"
@@ -350,6 +475,8 @@ class LineUnreadBridge(private val context: Context) :
         const val KEY_STATUS = "status"
         const val KEY_ROWS = "rows"
         const val KEY_CANDIDATES = "candidates"
+        const val KEY_CHAT_ID = "chatId"
+        const val KEY_OPEN_INTENT = "openIntent"
 
         const val ROW_CHAT_ID = "chatId"
         const val ROW_TITLE = "title"

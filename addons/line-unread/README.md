@@ -70,7 +70,8 @@ CI は `.github/workflows/addon-line.yml` です。
 | --- | --- |
 | `ConversationTracker.kt` | 数える部分。Android に依存せず、時刻を引数で受けるので、JVM のテストがある |
 | `ListenerService.kt` | 通知を読み、`NotificationEvent` にして tracker へ渡す |
-| `PanelService.kt` | 本体からのバインドを受け、`Messenger` で数を返す（プロトコル v2） |
+| `PanelService.kt` | 本体からのバインドを受け、`Messenger` で数を返す（プロトコル v3） |
 | `Protocol.kt` | メッセージの種類と `Bundle` のキー |
-| `Runtime.kt` | tracker とサービス間の通知 |
+| `IntentBook.kt` | 通知が持つ「その会話を開く」操作を、メモリ上だけで持つ。Android に依存せず、JVM のテストがある |
+| `Runtime.kt` | tracker・操作の保持と、サービス間の通知 |
 | `MainActivity.kt` | 状態の表示と、連携用サービスの動作確認（件数だけ） |
