@@ -62,6 +62,22 @@ class ConversationTrackerTest {
     }
 
     @Test
+    fun `the photo burst seen on a real device counts as one`() {
+        // Same chat, all within one second: each notification lists one message
+        // (messages(1件)), and ids repeat as LINE posts and re-posts the notification.
+        val t = tracker()
+        val photo = "送信者が写真を送信しました"
+        val ids = listOf("456434", "248699", "248699", "248699", "932274", "932274")
+        ids.forEachIndexed { i, id ->
+            val at = 5000L + i * 10
+            t.onPosted(event(id = id, text = photo, inNotification = 1, at = at), at)
+        }
+        val row = TrackerRow(t, 5100)
+        assertEquals(1, row.count)
+        assertFalse(row.countIsLowerBound)
+    }
+
+    @Test
     fun `a long burst keeps folding while each one follows the last`() {
         val t = tracker()
         for (i in 0 until 6) t.onPosted(event(id = "m$i", text = "写真", at = 5000L + i * 600), 5000L + i * 600)
