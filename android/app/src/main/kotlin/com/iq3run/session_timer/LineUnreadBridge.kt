@@ -191,11 +191,14 @@ class LineUnreadBridge(private val context: Context) :
         sendMarkRead(chatId)
     }
 
+    /** Sends it; when the add-on went away meanwhile, keeps it for the next registration. */
     private fun sendMarkRead(chatId: String) {
-        send(MSG_MARK_READ, Bundle().apply {
-            putInt(KEY_PROTOCOL, PROTOCOL_VERSION)
-            putString(KEY_CHAT_ID, chatId)
-        })
+        val sent =
+            send(MSG_MARK_READ, Bundle().apply {
+                putInt(KEY_PROTOCOL, PROTOCOL_VERSION)
+                putString(KEY_CHAT_ID, chatId)
+            })
+        if (!sent && registration != null && pendingMarkRead.size < MAX_TARGETS) pendingMarkRead.add(chatId)
     }
 
     /**
@@ -376,18 +379,21 @@ class LineUnreadBridge(private val context: Context) :
         send(MSG_LIST_CANDIDATES, Bundle().apply { putInt(KEY_PROTOCOL, PROTOCOL_VERSION) })
     }
 
-    private fun send(what: Int, data: Bundle) {
-        val target = service ?: return
-        try {
+    /** Sends [data] to the add-on. False when it could not be sent (not bound, or it went away). */
+    private fun send(what: Int, data: Bundle): Boolean {
+        val target = service ?: return false
+        return try {
             target.send(
                 Message.obtain(null, what).apply {
                     this.data = data
                     replyTo = inbox
                 },
             )
+            true
         } catch (_: RemoteException) {
             service = null
             emitStatus(STATUS_NOT_CONNECTED)
+            false
         }
     }
 
