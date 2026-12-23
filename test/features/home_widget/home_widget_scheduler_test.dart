@@ -11,6 +11,7 @@ import 'package:session_timer/features/home_widget/home_widget_scheduler.dart';
 import 'package:session_timer/features/home_widget/home_widget_sync_service.dart';
 import 'package:session_timer/features/schedule/session_event.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
+import 'package:session_timer/features/schedule/session_schedule_book.dart';
 import 'package:session_timer/features/stopwatch/stopwatch_controller.dart';
 import 'package:session_timer/features/stopwatch/stopwatch_state.dart';
 import 'package:session_timer/features/targets/time_target.dart';
@@ -19,6 +20,8 @@ import 'package:session_timer/features/timer/timer_controller.dart';
 import 'package:session_timer/features/timer/timer_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+
+import '../schedule/read_events.dart';
 
 class _PendingTargets extends TimeTargetsController {
   _PendingTargets(this._gate);
@@ -36,9 +39,9 @@ class _PendingCompletion extends CompletionTimeController {
 
 class _PendingEvents extends SessionEventController {
   _PendingEvents(this._gate);
-  final Completer<List<SessionEvent>> _gate;
+  final Completer<SessionScheduleBook> _gate;
   @override
-  Future<List<SessionEvent>> build() => _gate.future;
+  Future<SessionScheduleBook> build() => _gate.future;
 }
 
 class _RecordingHomeWidgetGateway implements HomeWidgetGateway {
@@ -158,7 +161,7 @@ void main() {
           ),
         ),
       );
-      await container.read(sessionEventControllerProvider.future);
+      await readEvents(container);
       gateway.updatedAndroidNames.clear();
 
       await container
@@ -178,7 +181,7 @@ void main() {
       final gateway = _RecordingHomeWidgetGateway();
       final targets = Completer<List<TimeTarget>>();
       final completion = Completer<CompletionTimeState>();
-      final events = Completer<List<SessionEvent>>();
+      final events = Completer<SessionScheduleBook>();
       final container = ProviderContainer(
         overrides: [
           homeWidgetGatewayProvider.overrideWithValue(gateway),
@@ -222,10 +225,10 @@ void main() {
 
       targets.complete(const []);
       completion.complete(const CompletionTimeState());
-      events.complete(const []);
+      events.complete(SessionScheduleBook.initial());
       await container.read(timeTargetsControllerProvider.future);
       await container.read(completionTimeControllerProvider.future);
-      await container.read(sessionEventControllerProvider.future);
+      await readEvents(container);
       await tester.pump();
 
       expect(

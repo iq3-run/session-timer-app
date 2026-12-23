@@ -11,6 +11,7 @@ import 'package:session_timer/features/schedule/session_schedule_add_form.dart';
 import 'package:session_timer/features/schedule/session_schedule_dialogs.dart';
 import 'package:session_timer/features/schedule/session_schedule_form_helpers.dart';
 import 'package:session_timer/features/schedule/session_schedule_formatting.dart';
+import 'package:session_timer/features/schedule/session_schedule_set_selector.dart';
 
 /// Add/delete/full-list management screen for the session schedule (OR/WE/
 /// WD/CR/SS/CS), reachable from `SessionScheduleScreen`. Unlike that
@@ -22,7 +23,7 @@ class SessionScheduleSettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final events = ref.watch(sessionEventControllerProvider).value ?? const [];
+    final events = ref.watch(sessionEventsProvider).value ?? const [];
     final sorted = [...events]..sort((a, b) => a.date.compareTo(b.date));
     final numbers = assignSequenceNumbers(events);
     return Scaffold(
@@ -50,6 +51,8 @@ class SessionScheduleSettingsScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const SessionScheduleSetSelector(manage: true),
+              const SizedBox(height: 8),
               AddScheduleEventForm(
                 existingTypes: events.map((e) => e.type).toSet(),
               ),
@@ -150,9 +153,13 @@ Future<void> _confirmAndDeleteAll(
   WidgetRef ref,
   List<SessionEvent> events,
 ) async {
+  final book = ref.read(sessionEventControllerProvider).value;
   final confirmed = await showDialog<bool>(
     context: context,
-    builder: (context) => DeleteAllScheduleDialog(count: events.length),
+    builder: (context) => DeleteAllScheduleDialog(
+      count: events.length,
+      setName: book != null && book.sets.length > 1 ? book.active.name : null,
+    ),
   );
   if (confirmed != true || !context.mounted) return;
   await ref.read(sessionEventControllerProvider.notifier).removeEvents({

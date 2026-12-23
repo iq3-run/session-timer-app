@@ -4,8 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:session_timer/features/schedule/session_event.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
+import 'package:session_timer/features/schedule/session_schedule_book.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+
+import 'read_events.dart';
 
 /// Delegates to a real in-memory store, but fails the next write once
 /// [failNextWrite] is armed — mirrors `flash_points_controller_test.dart`'s
@@ -36,9 +39,7 @@ void main() {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      final events = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final events = await readEvents(container);
 
       expect(events, isEmpty);
     });
@@ -47,14 +48,12 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final container = ProviderContainer();
       addTearDown(container.dispose);
-      await container.read(sessionEventControllerProvider.future);
+      await readEvents(container);
 
       await container
           .read(sessionEventControllerProvider.notifier)
           .addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
-      final events = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final events = await readEvents(container);
 
       expect(events, hasLength(1));
       expect(events.single.type, SessionEventType.weekend);
@@ -65,7 +64,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final container = ProviderContainer();
       addTearDown(container.dispose);
-      await container.read(sessionEventControllerProvider.future);
+      await readEvents(container);
 
       await container
           .read(sessionEventControllerProvider.notifier)
@@ -73,9 +72,7 @@ void main() {
             SessionEventType.workday,
             DateTime(2026, 9, 5, 14, 30),
           );
-      final events = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final events = await readEvents(container);
 
       expect(events.single.date, DateTime(2026, 9, 5));
     });
@@ -94,9 +91,7 @@ void main() {
         SessionEventType.orientation,
         DateTime(2026, 8, 8),
       );
-      final events = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final events = await readEvents(container);
 
       expect(events, hasLength(1));
       expect(events.single.date, DateTime(2026, 8, 7));
@@ -116,9 +111,7 @@ void main() {
         SessionEventType.completion,
         DateTime(2027, 7),
       );
-      final events = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final events = await readEvents(container);
 
       expect(events, hasLength(1));
       expect(events.single.date, DateTime(2027, 6, 25));
@@ -132,9 +125,7 @@ void main() {
 
       await notifier.addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
       await notifier.addEvent(SessionEventType.weekend, DateTime(2026, 9, 26));
-      final events = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final events = await readEvents(container);
 
       expect(events, hasLength(2));
     });
@@ -145,14 +136,10 @@ void main() {
       addTearDown(container.dispose);
       final notifier = container.read(sessionEventControllerProvider.notifier);
       await notifier.addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
-      final added = (await container.read(
-        sessionEventControllerProvider.future,
-      )).single;
+      final added = (await readEvents(container)).single;
 
       await notifier.removeEvent(added.id);
-      final events = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final events = await readEvents(container);
 
       expect(events, isEmpty);
     });
@@ -175,20 +162,18 @@ void main() {
           SessionEventType.orientation,
           DateTime(2026, 8, 7),
         );
-        final all = await container.read(sessionEventControllerProvider.future);
+        final all = await readEvents(container);
         final keep = all.firstWhere((e) => e.type == SessionEventType.workday);
 
         await notifier.removeEvents({
           for (final e in all)
             if (e.id != keep.id) e.id,
         });
-        final events = await container.read(
-          sessionEventControllerProvider.future,
-        );
+        final events = await readEvents(container);
 
         expect(events.map((e) => e.id), [keep.id]);
         final prefs = await SharedPreferences.getInstance();
-        expect(prefs.getString(sessionEventsJsonKey), contains(keep.id));
+        expect(savedEvents(prefs).map((e) => e['id']), [keep.id]);
       },
     );
 
@@ -206,16 +191,14 @@ void main() {
           DateTime(2026, 8, 21),
         );
         await notifier.addEvent(SessionEventType.workday, DateTime(2026, 9, 5));
-        final all = await container.read(sessionEventControllerProvider.future);
+        final all = await readEvents(container);
 
         await notifier.removeEvents({for (final e in all) e.id});
-        final events = await container.read(
-          sessionEventControllerProvider.future,
-        );
+        final events = await readEvents(container);
 
         expect(events, isEmpty);
         final prefs = await SharedPreferences.getInstance();
-        expect(prefs.getString(sessionEventsJsonKey), '[]');
+        expect(savedEvents(prefs), isEmpty);
       },
     );
 
@@ -234,15 +217,11 @@ void main() {
           SessionEventType.weekend,
           DateTime(2026, 8, 21),
         );
-        final confirmed = await container.read(
-          sessionEventControllerProvider.future,
-        );
+        final confirmed = await readEvents(container);
         await notifier.addEvent(SessionEventType.workday, DateTime(2026, 9, 5));
 
         await notifier.removeEvents({for (final e in confirmed) e.id});
-        final events = await container.read(
-          sessionEventControllerProvider.future,
-        );
+        final events = await readEvents(container);
 
         expect(events.map((e) => e.type), [SessionEventType.workday]);
       },
@@ -256,9 +235,7 @@ void main() {
       await notifier.addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
 
       await notifier.removeEvents({'no-such-id'});
-      final events = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final events = await readEvents(container);
 
       expect(events, hasLength(1));
     });
@@ -276,9 +253,7 @@ void main() {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      final events = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final events = await readEvents(container);
 
       expect(events, hasLength(1));
       expect(events.single.id, 'past');
@@ -287,7 +262,7 @@ void main() {
     test('a mutation survives across a fresh container (persisted)', () async {
       SharedPreferences.setMockInitialValues({});
       final container = ProviderContainer();
-      await container.read(sessionEventControllerProvider.future);
+      await readEvents(container);
       await container
           .read(sessionEventControllerProvider.notifier)
           .addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
@@ -295,7 +270,7 @@ void main() {
 
       final reloaded = ProviderContainer();
       addTearDown(reloaded.dispose);
-      final events = await reloaded.read(sessionEventControllerProvider.future);
+      final events = await readEvents(reloaded);
 
       expect(events, hasLength(1));
     });
@@ -314,17 +289,13 @@ void main() {
           DateTime(2026, 8, 21),
         );
         await notifier.addEvent(SessionEventType.workday, DateTime(2026, 9, 5));
-        final before = await container.read(
-          sessionEventControllerProvider.future,
-        );
+        final before = await readEvents(container);
         final workday = before.firstWhere(
           (e) => e.type == SessionEventType.workday,
         );
 
         await notifier.setVisible(workday.id, visible: false);
-        final after = await container.read(
-          sessionEventControllerProvider.future,
-        );
+        final after = await readEvents(container);
 
         final updatedWorkday = after.firstWhere((e) => e.id == workday.id);
         final untouchedWeekend = after.firstWhere(
@@ -343,9 +314,7 @@ void main() {
       await notifier.addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
 
       await notifier.setVisible('does-not-exist', visible: false);
-      final events = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final events = await readEvents(container);
 
       expect(events.single.visible, isTrue);
     });
@@ -361,9 +330,7 @@ void main() {
         DateTime(2026, 8, 21),
         manualNumber: 5,
       );
-      final events = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final events = await readEvents(container);
 
       expect(events.single.manualNumber, 5);
     });
@@ -375,9 +342,7 @@ void main() {
       final notifier = container.read(sessionEventControllerProvider.notifier);
       await notifier.addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
       await notifier.addEvent(SessionEventType.workday, DateTime(2026, 9, 5));
-      final before = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final before = await readEvents(container);
       final weekend = before.firstWhere(
         (e) => e.type == SessionEventType.weekend,
       );
@@ -386,9 +351,7 @@ void main() {
       );
 
       await notifier.setManualNumber(weekend.id, 7);
-      final afterSet = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final afterSet = await readEvents(container);
       expect(
         afterSet.firstWhere((e) => e.id == weekend.id).manualNumber,
         7,
@@ -399,9 +362,7 @@ void main() {
       );
 
       await notifier.setManualNumber(weekend.id, null);
-      final afterClear = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final afterClear = await readEvents(container);
       expect(
         afterClear.firstWhere((e) => e.id == weekend.id).manualNumber,
         isNull,
@@ -416,9 +377,7 @@ void main() {
       await notifier.addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
 
       await notifier.setManualNumber('does-not-exist', 9);
-      final events = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final events = await readEvents(container);
 
       expect(events.single.manualNumber, isNull);
     });
@@ -435,9 +394,7 @@ void main() {
         manualNumber: 3,
       );
       await notifier.addEvent(SessionEventType.workday, DateTime(2026, 9, 5));
-      final before = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final before = await readEvents(container);
       final weekend = before.firstWhere(
         (e) => e.type == SessionEventType.weekend,
       );
@@ -446,7 +403,7 @@ void main() {
       );
 
       await notifier.setDate(weekend.id, DateTime(2026, 8, 28));
-      final after = await container.read(sessionEventControllerProvider.future);
+      final after = await readEvents(container);
 
       final updatedWeekend = after.firstWhere((e) => e.id == weekend.id);
       expect(updatedWeekend.date, DateTime(2026, 8, 28));
@@ -462,9 +419,7 @@ void main() {
       await notifier.addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
 
       await notifier.setDate('does-not-exist', DateTime(2026, 9));
-      final events = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final events = await readEvents(container);
 
       expect(events.single.date, DateTime(2026, 8, 21));
     });
@@ -480,7 +435,7 @@ void main() {
       SharedPreferencesStorePlatform.instance = store;
       final container = ProviderContainer();
       addTearDown(container.dispose);
-      await container.read(sessionEventControllerProvider.future);
+      await readEvents(container);
 
       store.failNextWrite = true;
       await container
@@ -489,8 +444,10 @@ void main() {
 
       expect(
         container.read(sessionEventControllerProvider),
-        isA<AsyncError<List<SessionEvent>>>(),
+        isA<AsyncError<SessionScheduleBook>>(),
       );
+      // The screens and the home widget keep showing the last good list.
+      expect(container.read(sessionEventsProvider).value, isEmpty);
     });
   });
 
@@ -500,7 +457,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final container = ProviderContainer();
       addTearDown(container.dispose);
-      await container.read(sessionEventControllerProvider.future);
+      await readEvents(container);
       return (
         container,
         container.read(sessionEventControllerProvider.notifier),
@@ -517,9 +474,7 @@ void main() {
           DateTime(2026, 8, 21, 18),
           DateTime(2026, 8, 7),
         ]);
-        final events = await container.read(
-          sessionEventControllerProvider.future,
-        );
+        final events = await readEvents(container);
 
         expect(events.map((e) => e.date).toList()..sort(), [
           DateTime(2026, 8, 7),
@@ -539,7 +494,7 @@ void main() {
       SharedPreferencesStorePlatform.instance = store;
       final container = ProviderContainer();
       addTearDown(container.dispose);
-      await container.read(sessionEventControllerProvider.future);
+      await readEvents(container);
       final notifier = container.read(sessionEventControllerProvider.notifier);
 
       await notifier.addEvents(SessionEventType.workday, [
@@ -549,14 +504,14 @@ void main() {
       ], track: SessionTrack.b);
 
       expect(
-        store.writtenKeys.where((k) => k.endsWith(sessionEventsJsonKey)),
+        store.writtenKeys.where((k) => k.endsWith(sessionEventsBookJsonKey)),
         hasLength(1),
       );
       final prefs = await SharedPreferences.getInstance();
-      final saved = jsonDecode(prefs.getString(sessionEventsJsonKey)!) as List;
+      final saved = savedEvents(prefs);
       expect(saved, hasLength(3));
       expect(
-        (await container.read(sessionEventControllerProvider.future)).every(
+        (await readEvents(container)).every(
           (e) => e.track == SessionTrack.b,
         ),
         isTrue,
@@ -570,9 +525,7 @@ void main() {
         DateTime(2026, 8, 9),
         DateTime(2026, 8, 2),
       ]);
-      final events = await container.read(
-        sessionEventControllerProvider.future,
-      );
+      final events = await readEvents(container);
 
       expect(events.single.date, DateTime(2026, 8, 2));
     });
@@ -588,7 +541,7 @@ void main() {
       ]);
 
       expect(
-        await container.read(sessionEventControllerProvider.future),
+        await readEvents(container),
         hasLength(1),
       );
     });
@@ -599,7 +552,7 @@ void main() {
       await notifier.addEvents(SessionEventType.weekend, const []);
 
       expect(
-        await container.read(sessionEventControllerProvider.future),
+        await readEvents(container),
         isEmpty,
       );
     });
@@ -610,7 +563,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final c = ProviderContainer();
       addTearDown(c.dispose);
-      await c.read(sessionEventControllerProvider.future);
+      await readEvents(c);
       return c;
     }
 
@@ -623,11 +576,11 @@ void main() {
         DateTime(2026, 8, 21),
         track: SessionTrack.a,
       );
-      final events = await c.read(sessionEventControllerProvider.future);
+      final events = await readEvents(c);
 
       expect(events.single.track, SessionTrack.a);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(sessionEventsJsonKey), contains('"track":"a"'));
+      expect(savedEvents(prefs).single['track'], 'a');
     });
 
     test('addEvent stores the track on a WD', () async {
@@ -640,7 +593,7 @@ void main() {
             DateTime(2026, 9, 5),
             track: SessionTrack.b,
           );
-      final events = await c.read(sessionEventControllerProvider.future);
+      final events = await readEvents(c);
 
       expect(events.single.track, SessionTrack.b);
     });
@@ -661,7 +614,7 @@ void main() {
           track: SessionTrack.a,
         );
       }
-      final events = await c.read(sessionEventControllerProvider.future);
+      final events = await readEvents(c);
 
       expect(events, hasLength(4));
       expect(events.every((e) => e.track == SessionTrack.common), isTrue);
@@ -675,15 +628,12 @@ void main() {
         DateTime(2026, 8, 21),
         track: SessionTrack.b,
       );
-      final id = (await c.read(sessionEventControllerProvider.future))
-          .single
-          .id;
+      final id = (await readEvents(c)).single.id;
 
       await notifier.setVisible(id, visible: false);
       await notifier.setManualNumber(id, 3);
       await notifier.setDate(id, DateTime(2026, 8, 28));
-      final event = (await c.read(sessionEventControllerProvider.future))
-          .single;
+      final event = (await readEvents(c)).single;
 
       expect(event.track, SessionTrack.b);
       expect(event.visible, isFalse);
@@ -700,7 +650,7 @@ void main() {
         manualNumber: 3,
       );
       await notifier.addEvent(SessionEventType.workday, DateTime(2026, 9, 5));
-      final before = await c.read(sessionEventControllerProvider.future);
+      final before = await readEvents(c);
       final weekend = before.firstWhere(
         (e) => e.type == SessionEventType.weekend,
       );
@@ -711,7 +661,7 @@ void main() {
 
       await notifier.setTrack(weekend.id, SessionTrack.a);
       await notifier.setTrack(workday.id, SessionTrack.b);
-      final after = await c.read(sessionEventControllerProvider.future);
+      final after = await readEvents(c);
       final w = after.firstWhere((e) => e.id == weekend.id);
       final d = after.firstWhere((e) => e.id == workday.id);
 
@@ -723,16 +673,16 @@ void main() {
       expect(w.date, DateTime(2026, 8, 21));
 
       await notifier.setTrack(weekend.id, SessionTrack.common);
-      final back = await c.read(sessionEventControllerProvider.future);
+      final back = await readEvents(c);
       expect(
         back.firstWhere((e) => e.id == weekend.id).track,
         SessionTrack.common,
       );
 
       final prefs = await SharedPreferences.getInstance();
-      final saved = jsonDecode(prefs.getString(sessionEventsJsonKey)!) as List;
+      final saved = savedEvents(prefs);
       expect(
-        saved.where((e) => (e as Map)['track'] == 'b'),
+        saved.where((e) => e['track'] == 'b'),
         hasLength(1),
       );
     });
@@ -748,12 +698,12 @@ void main() {
       ]) {
         await notifier.addEvent(type, DateTime(2026, 8, 7));
       }
-      final added = await c.read(sessionEventControllerProvider.future);
+      final added = await readEvents(c);
 
       for (final e in added) {
         await notifier.setTrack(e.id, SessionTrack.a);
       }
-      final after = await c.read(sessionEventControllerProvider.future);
+      final after = await readEvents(c);
 
       expect(after.every((e) => e.track == SessionTrack.common), isTrue);
     });
@@ -764,7 +714,7 @@ void main() {
       await notifier.addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
 
       await notifier.setTrack('does-not-exist', SessionTrack.b);
-      final events = await c.read(sessionEventControllerProvider.future);
+      final events = await readEvents(c);
 
       expect(events.single.track, SessionTrack.common);
     });
@@ -779,12 +729,10 @@ void main() {
       SharedPreferencesStorePlatform.instance = store;
       final c = ProviderContainer();
       addTearDown(c.dispose);
-      await c.read(sessionEventControllerProvider.future);
+      await readEvents(c);
       final notifier = c.read(sessionEventControllerProvider.notifier);
       await notifier.addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
-      final id = (await c.read(sessionEventControllerProvider.future))
-          .single
-          .id;
+      final id = (await readEvents(c)).single.id;
       store.writtenKeys.clear();
 
       await notifier.setManualNumberAndTrack(
@@ -792,13 +740,12 @@ void main() {
         manualNumber: 5,
         track: SessionTrack.b,
       );
-      final event = (await c.read(sessionEventControllerProvider.future))
-          .single;
+      final event = (await readEvents(c)).single;
 
       expect(event.manualNumber, 5);
       expect(event.track, SessionTrack.b);
       expect(store.writtenKeys, [
-        'flutter.$sessionEventsJsonKey',
+        'flutter.$sessionEventsBookJsonKey',
       ]);
     });
 
@@ -811,17 +758,14 @@ void main() {
         manualNumber: 4,
         track: SessionTrack.a,
       );
-      final id = (await c.read(sessionEventControllerProvider.future))
-          .single
-          .id;
+      final id = (await readEvents(c)).single.id;
 
       await notifier.setManualNumberAndTrack(
         id,
         manualNumber: null,
         track: SessionTrack.a,
       );
-      final event = (await c.read(sessionEventControllerProvider.future))
-          .single;
+      final event = (await readEvents(c)).single;
 
       expect(event.manualNumber, isNull);
       expect(event.track, SessionTrack.a);
@@ -837,12 +781,10 @@ void main() {
       SharedPreferencesStorePlatform.instance = store;
       final c = ProviderContainer();
       addTearDown(c.dispose);
-      await c.read(sessionEventControllerProvider.future);
+      await readEvents(c);
       final notifier = c.read(sessionEventControllerProvider.notifier);
       await notifier.addEvent(SessionEventType.weekend, DateTime(2026, 8, 21));
-      final id = (await c.read(sessionEventControllerProvider.future))
-          .single
-          .id;
+      final id = (await readEvents(c)).single.id;
 
       store.failNextWrite = true;
       await notifier.setManualNumberAndTrack(
@@ -852,8 +794,8 @@ void main() {
       );
 
       final state = c.read(sessionEventControllerProvider);
-      expect(state, isA<AsyncError<List<SessionEvent>>>());
-      final kept = state.value!.single;
+      expect(state, isA<AsyncError<SessionScheduleBook>>());
+      final kept = state.value!.active.events.single;
       expect(kept.manualNumber, isNull);
       expect(kept.track, SessionTrack.common);
     });
@@ -871,7 +813,7 @@ void main() {
       final c = ProviderContainer();
       addTearDown(c.dispose);
 
-      final events = await c.read(sessionEventControllerProvider.future);
+      final events = await readEvents(c);
 
       expect(events.single.track, SessionTrack.common);
     });
