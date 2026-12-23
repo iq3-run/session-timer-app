@@ -4,9 +4,13 @@ import 'package:session_timer/features/schedule/session_event.dart';
 import 'package:session_timer/features/schedule/session_schedule_form_helpers.dart';
 
 class DeleteAllScheduleDialog extends StatelessWidget {
-  const DeleteAllScheduleDialog({super.key, required this.count});
+  const DeleteAllScheduleDialog({super.key, required this.count, this.setName});
 
   final int count;
+
+  /// The 組 being emptied. Given only when there is more than one, so the
+  /// user can see that the other 組 are left alone.
+  final String? setName;
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +21,8 @@ class DeleteAllScheduleDialog extends StatelessWidget {
         style: TextStyle(color: SessionTimerColors.white),
       ),
       content: Text(
-        '登録されている$count件の日程をすべて削除します。\nこの操作は元に戻せません。',
+        '${setName == null ? '' : '「$setName」に'}登録されている$count件の日程をすべて削除します。'
+        '\nこの操作は元に戻せません。',
         style: const TextStyle(color: SessionTimerColors.white),
       ),
       actions: [

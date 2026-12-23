@@ -61,7 +61,10 @@ const transferKeys = <TransferKey>[
   TransferKey(autoDimSettingsJsonKey, .settings, '画面を暗くする設定'),
   TransferKey(keepScreenOnKey, .settings, '画面を消灯しない設定', .boolean),
   TransferKey(flashPointsMinutesJsonKey, .settings, 'フラッシュポイント'),
-  TransferKey(sessionEventsJsonKey, .data, 'セッションスケジュール'),
+  // The pre-"組" schedule format is still read when the book is missing, so
+  // it travels too: a device that never saved the book still has its list.
+  TransferKey(sessionEventsJsonKey, .data, 'セッションスケジュール（旧形式）'),
+  TransferKey(sessionEventsBookJsonKey, .data, 'セッションスケジュール'),
   // The pre-"組" plan format is still read when the book is missing, so it
   // travels too: a device that never saved the book still has its plan.
   TransferKey(sessionPlanJsonKey, .data, 'セッション計画（旧形式）'),
@@ -233,7 +236,9 @@ bool _isPlausible(String key, Object? value) {
   if (key == sessionEventsJsonKey || key == timeTargetsJsonKey) {
     return value is List && value.every((e) => e is Map);
   }
-  if (key == sessionPlanBookJsonKey) return value is Map;
+  if (key == sessionPlanBookJsonKey || key == sessionEventsBookJsonKey) {
+    return value is Map;
+  }
   return value is Map || value is List;
 }
 
@@ -258,7 +263,8 @@ List<String> describeGroup(SettingsBundle bundle, TransferGroup group) {
 }
 
 int? _countOf(String key, Object value) {
-  if (key == sessionPlanBookJsonKey && value is Map) {
+  if ((key == sessionPlanBookJsonKey || key == sessionEventsBookJsonKey) &&
+      value is Map) {
     final sets = value['sets'];
     return sets is List ? sets.length : null;
   }

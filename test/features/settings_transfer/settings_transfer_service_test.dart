@@ -13,6 +13,8 @@ import 'package:session_timer/features/targets/time_targets_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
+import '../schedule/read_events.dart';
+
 /// Fails the writes numbered in [failOn] (1-based), like a full disk.
 class _FlakyStore extends InMemorySharedPreferencesStore {
   _FlakyStore.empty() : super.empty();
@@ -113,7 +115,7 @@ void main() {
     final targets = await to.read(timeTargetsControllerProvider.future);
     expect(targets.single.title, '本番');
     expect(targets.single.epochMs, _future.millisecondsSinceEpoch);
-    expect(await to.read(sessionEventControllerProvider.future), hasLength(1));
+    expect(await readEvents(to), hasLength(1));
   });
 
   test(
@@ -391,7 +393,7 @@ void main() {
       // don't use up the delay below.
       await Future.wait([
         device.read(timeTargetsControllerProvider.future),
-        device.read(sessionEventControllerProvider.future),
+        readEvents(device),
         device.read(sessionPlanControllerProvider.future),
       ]);
       final bundle = await _bundleFrom(

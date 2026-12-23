@@ -21,7 +21,7 @@ final scheduleWidgetTodayProvider = Provider<DateTime>((ref) {
 /// that screen's content and `SessionEvent.visible` filtering, not a
 /// separate "every raw event" view.
 final scheduleWidgetRowsProvider = Provider<List<ScheduleRow>>((ref) {
-  final events = ref.watch(sessionEventControllerProvider).value ?? const [];
+  final events = ref.watch(sessionEventsProvider).value ?? const [];
   final today = ref.watch(scheduleWidgetTodayProvider);
   return buildScheduleRows(events, today);
 });

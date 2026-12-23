@@ -16,10 +16,9 @@ Map<String, Object?> _stored() => {
     'portrait': {'cells': 1},
   }),
   keepScreenOnKey: false,
-  sessionEventsJsonKey: jsonEncode([
-    {'a': 1},
-    {'a': 2},
-  ]),
+  sessionEventsBookJsonKey: jsonEncode({
+    'sets': List.generate(2, (i) => {'id': i}),
+  }),
   timeTargetsJsonKey: jsonEncode([
     {'id': 't'},
   ]),
@@ -61,7 +60,7 @@ void main() {
       // Stored as a string, exported as the document itself.
       expect(settings[panelLayoutsJsonKey], isA<Map<String, dynamic>>());
       final data = out['data'] as Map<String, dynamic>;
-      expect(data[sessionEventsJsonKey], hasLength(2));
+      expect((data[sessionEventsBookJsonKey] as Map)['sets'], hasLength(2));
     });
 
     test('leaves the data group out when asked, but keeps the settings', () {
@@ -233,6 +232,20 @@ void main() {
       expect(describeGroup(bundle, TransferGroup.settings), [
         'パネルの配置',
         '画面を消灯しない設定',
+      ]);
+    });
+
+    test('a pre-組 schedule is listed apart from the 組 book', () {
+      final bundle = parseBundle(
+        _encode({
+          sessionEventsJsonKey: jsonEncode([
+            {'a': 1},
+          ]),
+        }),
+      ).bundle!;
+
+      expect(describeGroup(bundle, TransferGroup.data), [
+        'セッションスケジュール（旧形式）（1 件）',
       ]);
     });
 

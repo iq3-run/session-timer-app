@@ -12,6 +12,8 @@ import 'package:session_timer/features/schedule/session_schedule_settings_screen
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
+import 'read_events.dart';
+
 /// An in-memory store that remembers which keys were written.
 class _RecordingStore extends InMemorySharedPreferencesStore {
   _RecordingStore(super.data) : super.withData();
@@ -654,7 +656,7 @@ void main() {
       expect(find.text('日付'), findsOneWidget);
       final events = ProviderScope.containerOf(
         tester.element(find.byType(SessionScheduleSettingsScreen)),
-      ).read(sessionEventControllerProvider).value!;
+      ).read(sessionEventsProvider).value!;
       expect(events.map((e) => e.date.day).toList()..sort(), [6, 13, 20]);
     });
 
@@ -837,7 +839,7 @@ void main() {
 
       final events = ProviderScope.containerOf(
         tester.element(find.byType(SessionScheduleSettingsScreen)),
-      ).read(sessionEventControllerProvider).value!;
+      ).read(sessionEventsProvider).value!;
       expect(events.single.type, SessionEventType.orientation);
       expect(events.single.date.day, 5);
     });
@@ -1021,9 +1023,7 @@ void main() {
         expect(find.text('1WE(A)'), findsOneWidget);
         expect(find.text('1WE'), findsNothing);
         final prefs = await SharedPreferences.getInstance();
-        final saved =
-            jsonDecode(prefs.getString(sessionEventsJsonKey)!) as List;
-        final byId = {for (final e in saved) (e as Map)['id']: e};
+        final byId = {for (final e in savedEvents(prefs)) e['id']: e};
         expect(byId['we1']!['track'], 'a');
         expect(byId['we2']!.containsKey('track'), isFalse);
       });

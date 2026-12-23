@@ -9,6 +9,8 @@ import 'package:session_timer/features/schedule/session_event.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../schedule/read_events.dart';
+
 void main() {
   group('scheduleWidgetTodayProvider', () {
     testWidgets(
@@ -52,7 +54,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final container = ProviderContainer();
       addTearDown(container.dispose);
-      await container.read(sessionEventControllerProvider.future);
+      await readEvents(container);
 
       await container
           .read(sessionEventControllerProvider.notifier)
@@ -70,7 +72,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final container = ProviderContainer();
       addTearDown(container.dispose);
-      await container.read(sessionEventControllerProvider.future);
+      await readEvents(container);
 
       expect(
         container.read(scheduleWidgetRowsProvider).any((r) => r.label == 'CS'),

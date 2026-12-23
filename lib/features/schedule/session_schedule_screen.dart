@@ -6,6 +6,7 @@ import 'package:session_timer/features/schedule/session_chain.dart';
 import 'package:session_timer/features/schedule/session_event.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/schedule/session_schedule_formatting.dart';
+import 'package:session_timer/features/schedule/session_schedule_set_selector.dart';
 import 'package:session_timer/features/schedule/session_schedule_settings_screen.dart';
 
 /// Read-only screen showing the derived 週末間/今日から day-count table.
@@ -18,7 +19,7 @@ class SessionScheduleScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final now = watchNow(ref);
     final today = DateTime(now.year, now.month, now.day);
-    final events = ref.watch(sessionEventControllerProvider).value ?? const [];
+    final events = ref.watch(sessionEventsProvider).value ?? const [];
     return Scaffold(
       backgroundColor: SessionTimerColors.background,
       appBar: AppBar(
@@ -38,7 +39,17 @@ class SessionScheduleScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: _ScheduleBody(events: events, today: today),
+      body: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: SessionScheduleSetSelector(),
+          ),
+          Expanded(
+            child: _ScheduleBody(events: events, today: today),
+          ),
+        ],
+      ),
     );
   }
 }
