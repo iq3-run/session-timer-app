@@ -1,13 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:session_timer/core/clock/now_provider.dart';
 import 'package:session_timer/features/completion/completion_time_controller.dart';
 import 'package:session_timer/features/flash/flash_event.dart';
 import 'package:session_timer/features/flash/flash_points_controller.dart';
+import 'package:session_timer/features/notifications/advance_notification_events.dart';
+import 'package:session_timer/features/notifications/advance_notification_settings.dart';
+import 'package:session_timer/features/notifications/advance_notification_settings_controller.dart';
+import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
 import 'package:session_timer/features/timer/timer_controller.dart';
 
-/// The full set of flash-point instants that should get a scheduled device
-/// notification — the same three sources `FlashQueueController` animates,
-/// but without any window/firing logic: this only changes when a source's
+/// The full set of instants that should get a scheduled device
+/// notification — the three sources `FlashQueueController` animates plus
+/// the session schedule's "N days before" notices, but without any window/firing logic: this only changes when a source's
 /// state does, not on every clock tick, since scheduling is done up front
 /// rather than at fire time.
 ///
@@ -21,10 +26,14 @@ final notificationCandidateEventsProvider = Provider<List<FlashEvent>?>((ref) {
   final targetsAsync = ref.watch(timeTargetsControllerProvider);
   final timerAsync = ref.watch(timerControllerProvider);
   final flashPointsAsync = ref.watch(flashPointsControllerProvider);
+  final scheduleAsync = ref.watch(sessionEventsProvider);
+  final advanceAsync = ref.watch(advanceNotificationSettingsControllerProvider);
   if (!completionAsync.hasValue ||
       !targetsAsync.hasValue ||
       !timerAsync.hasValue ||
-      !flashPointsAsync.hasValue) {
+      !flashPointsAsync.hasValue ||
+      !scheduleAsync.hasValue ||
+      !advanceAsync.hasValue) {
     return null;
   }
   final completion = completionAsync.value;
@@ -39,5 +48,10 @@ final notificationCandidateEventsProvider = Provider<List<FlashEvent>?>((ref) {
     ...completionFlashEvents(completion, notifyMinutes),
     ...targetFlashEvents(targets),
     ...timerFlashEvents(timer),
+    ...advanceNotificationEvents(
+      scheduleAsync.value ?? const [],
+      advanceAsync.value ?? const AdvanceNotificationSettings(),
+      ref.read(correctedNowProvider)(),
+    ),
   ];
 });

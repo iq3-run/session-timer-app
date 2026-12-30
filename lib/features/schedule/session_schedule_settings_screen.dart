@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
+import 'package:session_timer/features/schedule/advance_notification_dialog.dart';
 import 'package:session_timer/features/schedule/session_chain.dart';
 import 'package:session_timer/features/schedule/session_event.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
@@ -33,6 +34,12 @@ class SessionScheduleSettingsScreen extends ConsumerWidget {
         foregroundColor: SessionTimerColors.white,
         title: const Text('日程設定'),
         actions: [
+          IconButton(
+            key: const Key('advanceNotificationSettings'),
+            tooltip: '○日前の通知',
+            icon: const Icon(Icons.notifications_active_outlined),
+            onPressed: () => unawaited(showAdvanceNotificationDialog(context)),
+          ),
           IconButton(
             key: const Key('deleteAllScheduleEvents'),
             tooltip: 'すべての日程を削除',

@@ -266,18 +266,23 @@ List<ScheduleRow> _withTodayMarker(List<ScheduleRow> rows, DateTime today) {
 /// set) — public so callers outside this file's own chain-row filtering can
 /// reuse the same labeling logic.
 String sessionEventLabel(SessionEvent event, Map<String, int> numbers) {
+  final label = sessionEventBaseLabel(event, numbers);
+  return switch (event.track) {
+    SessionTrack.common => label,
+    SessionTrack.a => '$label(A)',
+    SessionTrack.b => '$label(B)',
+  };
+}
+
+/// [sessionEventLabel] without the A/B suffix.
+String sessionEventBaseLabel(SessionEvent event, Map<String, int> numbers) {
   final number = event.manualNumber ?? numbers[event.id];
-  final label = switch (event.type) {
+  return switch (event.type) {
     SessionEventType.orientation => 'OR',
     SessionEventType.weekend => '${number}WE',
     SessionEventType.workday => '${number}WD',
     SessionEventType.classroom => 'CR',
     SessionEventType.specialSession => '${number}SS',
     SessionEventType.completion => 'CS',
-  };
-  return switch (event.track) {
-    SessionTrack.common => label,
-    SessionTrack.a => '$label(A)',
-    SessionTrack.b => '$label(B)',
   };
 }
