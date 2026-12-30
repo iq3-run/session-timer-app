@@ -4,7 +4,7 @@
 
 ## 仕様
 
-- 通知チャンネル: フラッシュ通知（`flash_points_v2`、重要度 max）と分けて、`session_advance`（名前「○日前の通知」、重要度は標準）を使う。端末の設定で個別にオフや重要度の変更ができる（2026-12-31 JST に決定）。
+- 通知チャンネル: フラッシュ通知（`flash_points_v2`、重要度 max）と分けて、`session_advance`（名前「○日前の通知」、重要度は標準）を使う。Android の端末の設定で個別にオフや重要度の変更ができる（iOS はチャンネルがないため区別しない）（2026-12-31 JST に決定）。
 - 対象: 現在選択中の組（`sessionEventsProvider`）の、種別ごとに通知をオンにしたイベント。
 - 日数: 「○日前」を複数指定できる。初期値は未設定（通知なし）。
 - 時刻: 全体で1つ。初期値は 09:00。
@@ -16,7 +16,7 @@
 
 ## 実装方針
 
-既存の通知パイプラインを使う。`notificationCandidateEventsProvider` が返す `FlashEvent`（id・instant・label）に、
+既存の通知パイプラインを使う。`notificationCandidateEventsProvider` が返す `FlashEvent`（id・instant・label・kind。kind で通知チャンネルを選ぶ）に、
 ○日前のイベントを足すだけで、`NotificationScheduler` の再予約と `NotificationService.rescheduleAll` がそのまま働く。
 
 1. 設定の保存: 種別ごとのオン・オフ、日数の一覧、通知時刻を `SharedPreferences` に保存する
