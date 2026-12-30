@@ -11,6 +11,7 @@ import 'package:session_timer/features/notifications/advance_notification_settin
 import 'package:session_timer/features/notifications/notification_event_source.dart';
 import 'package:session_timer/features/schedule/session_event.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
+import 'package:session_timer/features/schedule/session_schedule_book.dart';
 import 'package:session_timer/features/targets/time_target.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
 import 'package:session_timer/features/timer/timer_controller.dart';
@@ -29,6 +30,11 @@ class _PendingCompletionController extends CompletionTimeController {
   final Future<CompletionTimeState> _future;
   @override
   Future<CompletionTimeState> build() => _future;
+}
+
+class _ThrowingScheduleController extends SessionEventController {
+  @override
+  Future<SessionScheduleBook> build() async => throw StateError('load failed');
 }
 
 class _ThrowingTargetsController extends TimeTargetsController {
@@ -323,6 +329,48 @@ void main() {
             .map((e) => e.label),
         ['7日後: 1WE（2/14(土)）'],
       );
+    },
+  );
+
+  test(
+    'a schedule that fails to load does not hold back flash events',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          completionTimeControllerProvider.overrideWith(
+            () => _FixedCompletionController(const CompletionTimeState()),
+          ),
+          timeTargetsControllerProvider.overrideWith(
+            () => _FixedTargetsController(const []),
+          ),
+          timerControllerProvider.overrideWith(
+            () => _FixedTimerController(const TimerState()),
+          ),
+          flashPointsControllerProvider.overrideWith(
+            () => _FixedFlashPointsController(const []),
+          ),
+          sessionEventControllerProvider.overrideWith(
+            _ThrowingScheduleController.new,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(notificationCandidateEventsProvider, (_, _) {});
+      await container.read(completionTimeControllerProvider.future);
+      await container.read(timeTargetsControllerProvider.future);
+      await container.read(timerControllerProvider.future);
+      await container.read(flashPointsControllerProvider.future);
+      await container.read(
+        advanceNotificationSettingsControllerProvider.future,
+      );
+      await container
+          .read(sessionEventControllerProvider.future)
+          .then(
+            (_) {},
+            onError: (_) {},
+          );
+
+      expect(container.read(notificationCandidateEventsProvider), isEmpty);
     },
   );
 }

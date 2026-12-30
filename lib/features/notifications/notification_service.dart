@@ -14,8 +14,8 @@ import 'package:timezone/timezone.dart' as tz;
 // have customized) is the documented way to roll out new channel defaults:
 // https://developer.android.com/develop/ui/compose/notifications/channels
 const _androidChannelId = 'flash_points_v2';
-const _androidChannelName = 'フラッシュポイント通知';
-const _androidChannelDescription = '完了時刻・指定時刻・タイマーのフラッシュポイントの通知';
+const _androidChannelName = 'セッションタイマー通知';
+const _androidChannelDescription = 'フラッシュポイントと、セッションの○日前の通知';
 const _notificationTitle = 'セッションタイマー';
 
 final notificationServiceProvider = Provider<NotificationService>(
@@ -207,5 +207,5 @@ class NotificationService {
 const _int32SignMask = 0x7fffffff;
 
 /// Collisions between two [FlashEvent.id]s are astronomically unlikely
-/// given this app's event volume (well under a hundred at once) — accepted.
+/// given this app's event volume (a few hundred at most) — accepted.
 int _notificationId(String eventId) => eventId.hashCode & _int32SignMask;

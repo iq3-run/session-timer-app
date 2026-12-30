@@ -132,7 +132,7 @@ void main() {
     // checks that the time of day is exactly the configured one.
     final events = advanceNotificationEvents(
       [_event('a', SessionEventType.weekend, DateTime(2026, 3, 15))],
-      _settings(days: [10], hour: 9),
+      _settings(days: [10]),
       _now,
     );
 
