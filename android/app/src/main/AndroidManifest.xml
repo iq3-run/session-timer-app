@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- Requested at runtime (NotificationService.requestPermissions) so
          flash-point notifications can fire at their exact scheduled time
          instead of Android's battery-optimized inexact window. Android
@@ -53,12 +54,22 @@
             android:name="flutterEmbedding"
             android:value="2" />
         <!-- Required by flutter_local_notifications to deliver notifications scheduled via
-             zonedSchedule. No boot receiver is declared: this app rebuilds every future
-             notification schedule from persisted state each time it's opened, so surviving a
-             device reboot is an accepted gap rather than something this receiver needs to cover. -->
+             zonedSchedule. The boot receiver re-registers them after a reboot or an app update,
+             which the "N days before" session notices need: they can be days away, and the app
+             may not be opened before then. -->
         <receiver
             android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
 
         <!-- Home screen widgets. Each is a separate panel the user can add
              independently. -->

@@ -176,6 +176,104 @@ void main() {
       });
     });
 
+    test('sends advance notices on their own, quieter channel', () async {
+      final service = buildService();
+      final instant = DateTime.now().add(const Duration(hours: 1));
+
+      await service.rescheduleAll([
+        FlashEvent(id: 'flash', instant: instant, label: 'f'),
+        FlashEvent(
+          id: 'advance',
+          instant: instant,
+          label: 'a',
+          kind: FlashEventKind.advance,
+        ),
+      ]);
+
+      final channels = {
+        for (final call in calls.where((c) => c.method == 'zonedSchedule'))
+          (call.arguments!
+              as Map<dynamic, dynamic>)['body']: _platformSpecifics(
+            call.arguments! as Map<dynamic, dynamic>,
+          ),
+      };
+      expect(channels['f']!['channelId'], 'flash_points_v2');
+      expect(channels['f']!['importance'], Importance.max.value);
+      expect(channels['a']!['channelId'], 'session_advance');
+      expect(channels['a']!['importance'], Importance.defaultImportance.value);
+    });
+
+    test('creates both channels up front, so they can be changed before '
+        'their first notification', () async {
+      final service = buildService();
+
+      await service.init();
+
+      final importances = {
+        for (final call in calls.where(
+          (c) => c.method == 'createNotificationChannel',
+        ))
+          (call.arguments! as Map<dynamic, dynamic>)['id']:
+              (call.arguments! as Map<dynamic, dynamic>)['importance'],
+      };
+      expect(importances, {
+        'flash_points_v2': Importance.max.value,
+        'session_advance': Importance.defaultImportance.value,
+      });
+    });
+
+    test(
+      'still schedules when a channel cannot be created',
+      () async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(_channel, (call) async {
+              calls.add(_RecordedCall(call.method, call.arguments));
+              if (call.method == 'createNotificationChannel') {
+                throw PlatformException(code: 'failed');
+              }
+              return call.method == 'initialize' ? true : null;
+            });
+        final service = buildService();
+        final future = FlashEvent(
+          id: 'target:t1:1',
+          instant: DateTime.now().add(const Duration(hours: 1)),
+          label: 'test',
+        );
+
+        await service.rescheduleAll([future]);
+
+        expect(
+          calls.where((c) => c.method == 'createNotificationChannel'),
+          hasLength(2),
+        );
+        expect(calls.map((c) => c.method), contains('zonedSchedule'));
+      },
+    );
+
+    test('on iOS, schedules only the 64 soonest events', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      IOSFlutterLocalNotificationsPlugin.registerWith();
+      final service = buildService();
+      final base = DateTime.now().add(const Duration(hours: 1));
+      // Latest first, so keeping the soonest needs a sort.
+      final events = [
+        for (var i = 69; i >= 0; i--)
+          FlashEvent(
+            id: 'e$i',
+            instant: base.add(Duration(minutes: i)),
+            label: 'e$i',
+          ),
+      ];
+
+      await service.rescheduleAll(events);
+
+      final bodies = {
+        for (final call in calls.where((c) => c.method == 'zonedSchedule'))
+          (call.arguments! as Map<dynamic, dynamic>)['body'],
+      };
+      expect(bodies, {for (var i = 0; i < 64; i++) 'e$i'});
+    });
+
     test('derives a stable, deterministic id from the event id', () async {
       final service = buildService();
       final event = FlashEvent(
@@ -309,6 +407,8 @@ void main() {
 
         expect(calls.map((c) => c.method).toList(), [
           'initialize',
+          'createNotificationChannel',
+          'createNotificationChannel',
           'cancelAll',
           'canScheduleExactNotifications',
           'zonedSchedule',
