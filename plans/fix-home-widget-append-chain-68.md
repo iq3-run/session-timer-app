@@ -17,5 +17,5 @@
 
 ## 確認
 
-- `flutter analyze` / `flutter test`: 変更前の main と同じテスト失敗（`aligned_ticks` 等、ローカル Flutter が CI より古いため）のみ。
+- Flutter 3.50.1（CI と同じ版）で `flutter analyze` は問題なし、`flutter test` は 1064 件すべて成功。
 - 実機（要確認）: アプリ未起動でウィジェットのボタンを押す → アプリ起動 → ボタンが再び効くこと。
