@@ -176,6 +176,33 @@ void main() {
       });
     });
 
+    test('sends advance notices on their own, quieter channel', () async {
+      final service = buildService();
+      final instant = DateTime.now().add(const Duration(hours: 1));
+
+      await service.rescheduleAll([
+        FlashEvent(id: 'flash', instant: instant, label: 'f'),
+        FlashEvent(
+          id: 'advance',
+          instant: instant,
+          label: 'a',
+          kind: FlashEventKind.advance,
+        ),
+      ]);
+
+      final channels = {
+        for (final call in calls.where((c) => c.method == 'zonedSchedule'))
+          (call.arguments!
+              as Map<dynamic, dynamic>)['body']: _platformSpecifics(
+            call.arguments! as Map<dynamic, dynamic>,
+          ),
+      };
+      expect(channels['f']!['channelId'], 'flash_points_v2');
+      expect(channels['f']!['importance'], Importance.max.value);
+      expect(channels['a']!['channelId'], 'session_advance');
+      expect(channels['a']!['importance'], Importance.defaultImportance.value);
+    });
+
     test('derives a stable, deterministic id from the event id', () async {
       final service = buildService();
       final event = FlashEvent(

@@ -43,6 +43,7 @@ Iterable<FlashEvent> _eventFor(
       id: 'advance_${event.id}_${days}_${event.date.millisecondsSinceEpoch}',
       instant: instant,
       label: _label(event, days, numbers),
+      kind: FlashEventKind.advance,
     ),
   ];
 }

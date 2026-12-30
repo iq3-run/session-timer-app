@@ -14,8 +14,12 @@ import 'package:timezone/timezone.dart' as tz;
 // have customized) is the documented way to roll out new channel defaults:
 // https://developer.android.com/develop/ui/compose/notifications/channels
 const _androidChannelId = 'flash_points_v2';
-const _androidChannelName = 'セッションタイマー通知';
-const _androidChannelDescription = 'フラッシュポイントと、セッションの○日前の通知';
+const _androidChannelName = 'フラッシュポイント通知';
+const _androidChannelDescription = '完了時刻・指定時刻・タイマーのフラッシュポイントの通知';
+// Separate from the flash channel so it can be muted on its own.
+const _advanceChannelId = 'session_advance';
+const _advanceChannelName = '○日前の通知';
+const _advanceChannelDescription = 'セッションの○日前の通知';
 const _notificationTitle = 'セッションタイマー';
 
 final notificationServiceProvider = Provider<NotificationService>(
@@ -169,7 +173,7 @@ class NotificationService {
             event.instant.subtract(offset),
             tz.local,
           ),
-          notificationDetails: _notificationDetails,
+          notificationDetails: _detailsFor(event.kind),
           androidScheduleMode: scheduleMode,
         ),
       ),
@@ -190,7 +194,21 @@ class NotificationService {
         : AndroidScheduleMode.inexactAllowWhileIdle;
   }
 
-  static const _notificationDetails = NotificationDetails(
+  static NotificationDetails _detailsFor(FlashEventKind kind) => switch (kind) {
+    FlashEventKind.flash => _flashDetails,
+    FlashEventKind.advance => _advanceDetails,
+  };
+
+  // Default importance: a reminder days ahead needs no heads-up popup.
+  static const _advanceDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      _advanceChannelId,
+      _advanceChannelName,
+      channelDescription: _advanceChannelDescription,
+    ),
+  );
+
+  static const _flashDetails = NotificationDetails(
     android: AndroidNotificationDetails(
       _androidChannelId,
       _androidChannelName,

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:session_timer/features/flash/flash_event.dart';
 import 'package:session_timer/features/notifications/advance_notification_events.dart';
 import 'package:session_timer/features/notifications/advance_notification_settings.dart';
 import 'package:session_timer/features/schedule/session_event.dart';
@@ -35,6 +36,7 @@ void main() {
     expect(events, hasLength(1));
     expect(events.single.instant, DateTime(2026, 2, 7, 20, 30));
     expect(events.single.label, '7日後: 1WE（2/14(土)）');
+    expect(events.single.kind, FlashEventKind.advance);
   });
 
   test('one notification per day count', () {
