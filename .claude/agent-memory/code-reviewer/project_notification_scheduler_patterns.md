@@ -131,4 +131,13 @@ future change to channel-level notification behavior (importance, sound, vibrati
 needs the same treatment — check for this whenever `_notificationDetails`'s `AndroidNotificationDetails`
 channel-level fields change, not just when `zonedSchedule`'s per-call fields change.
 
+## Advance ("N days before") notices, issue #131 (2026-12-30 JST)
+
+`notificationCandidateEventsProvider` returns null until every source has a value, so each newly
+added source is a new way to block all existing flash notifications; flagged for the schedule and
+advance-settings sources (both fall back via `?? const`, so the gate is unnecessary). Advance
+notices reuse the `flash_points_v2` max-importance channel, so users cannot mute them separately
+(flagged as Warning). Boot receiver and `RECEIVE_BOOT_COMPLETED` follow the plugin README; the
+22.2.0 plugin source was not available locally, so that part is unverified.
+
 Related: [[project_stopwatch_pr_patterns]], [[project_readme_maintenance_gap]]
