@@ -335,10 +335,14 @@ void main() {
   test(
     'a schedule that fails to load does not hold back flash events',
     () async {
+      final completionTarget = DateTime(2099, 1, 1, 12);
+      final completion = CompletionTimeState(
+        targetEpochMs: completionTarget.millisecondsSinceEpoch,
+      );
       final container = ProviderContainer(
         overrides: [
           completionTimeControllerProvider.overrideWith(
-            () => _FixedCompletionController(const CompletionTimeState()),
+            () => _FixedCompletionController(completion),
           ),
           timeTargetsControllerProvider.overrideWith(
             () => _FixedTargetsController(const []),
@@ -347,7 +351,9 @@ void main() {
             () => _FixedTimerController(const TimerState()),
           ),
           flashPointsControllerProvider.overrideWith(
-            () => _FixedFlashPointsController(const []),
+            () => _FixedFlashPointsController(const [
+              FlashPointConfig(minutes: 3),
+            ]),
           ),
           sessionEventControllerProvider.overrideWith(
             _ThrowingScheduleController.new,
@@ -370,7 +376,13 @@ void main() {
             onError: (_) {},
           );
 
-      expect(container.read(notificationCandidateEventsProvider), isEmpty);
+      final ids = container
+          .read(notificationCandidateEventsProvider)!
+          .map((e) => e.id);
+      expect(
+        ids,
+        contains('completion:${completionTarget.millisecondsSinceEpoch}:3'),
+      );
     },
   );
 }
