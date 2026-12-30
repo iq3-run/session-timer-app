@@ -203,6 +203,68 @@ void main() {
       expect(channels['a']!['importance'], Importance.defaultImportance.value);
     });
 
+    test('creates the advance channel up front, so it can be muted before '
+        'its first notice', () async {
+      final service = buildService();
+
+      await service.init();
+
+      final created = calls.singleWhere(
+        (c) => c.method == 'createNotificationChannel',
+      );
+      final channel = created.arguments! as Map<dynamic, dynamic>;
+      expect(channel['id'], 'session_advance');
+      expect(channel['importance'], Importance.defaultImportance.value);
+    });
+
+    test(
+      'still schedules when the advance channel cannot be created',
+      () async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(_channel, (call) async {
+              calls.add(_RecordedCall(call.method, call.arguments));
+              if (call.method == 'createNotificationChannel') {
+                throw PlatformException(code: 'failed');
+              }
+              return call.method == 'initialize' ? true : null;
+            });
+        final service = buildService();
+        final future = FlashEvent(
+          id: 'target:t1:1',
+          instant: DateTime.now().add(const Duration(hours: 1)),
+          label: 'test',
+        );
+
+        await service.rescheduleAll([future]);
+
+        expect(calls.map((c) => c.method), contains('zonedSchedule'));
+      },
+    );
+
+    test('on iOS, schedules only the 64 soonest events', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      IOSFlutterLocalNotificationsPlugin.registerWith();
+      final service = buildService();
+      final base = DateTime.now().add(const Duration(hours: 1));
+      // Latest first, so keeping the soonest needs a sort.
+      final events = [
+        for (var i = 69; i >= 0; i--)
+          FlashEvent(
+            id: 'e$i',
+            instant: base.add(Duration(minutes: i)),
+            label: 'e$i',
+          ),
+      ];
+
+      await service.rescheduleAll(events);
+
+      final bodies = {
+        for (final call in calls.where((c) => c.method == 'zonedSchedule'))
+          (call.arguments! as Map<dynamic, dynamic>)['body'],
+      };
+      expect(bodies, {for (var i = 0; i < 64; i++) 'e$i'});
+    });
+
     test('derives a stable, deterministic id from the event id', () async {
       final service = buildService();
       final event = FlashEvent(
@@ -336,6 +398,7 @@ void main() {
 
         expect(calls.map((c) => c.method).toList(), [
           'initialize',
+          'createNotificationChannel',
           'cancelAll',
           'canScheduleExactNotifications',
           'zonedSchedule',
