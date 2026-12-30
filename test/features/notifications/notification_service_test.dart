@@ -203,22 +203,27 @@ void main() {
       expect(channels['a']!['importance'], Importance.defaultImportance.value);
     });
 
-    test('creates the advance channel up front, so it can be muted before '
-        'its first notice', () async {
+    test('creates both channels up front, so they can be changed before '
+        'their first notification', () async {
       final service = buildService();
 
       await service.init();
 
-      final created = calls.singleWhere(
-        (c) => c.method == 'createNotificationChannel',
-      );
-      final channel = created.arguments! as Map<dynamic, dynamic>;
-      expect(channel['id'], 'session_advance');
-      expect(channel['importance'], Importance.defaultImportance.value);
+      final importances = {
+        for (final call in calls.where(
+          (c) => c.method == 'createNotificationChannel',
+        ))
+          (call.arguments! as Map<dynamic, dynamic>)['id']:
+              (call.arguments! as Map<dynamic, dynamic>)['importance'],
+      };
+      expect(importances, {
+        'flash_points_v2': Importance.max.value,
+        'session_advance': Importance.defaultImportance.value,
+      });
     });
 
     test(
-      'still schedules when the advance channel cannot be created',
+      'still schedules when a channel cannot be created',
       () async {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(_channel, (call) async {
@@ -237,6 +242,10 @@ void main() {
 
         await service.rescheduleAll([future]);
 
+        expect(
+          calls.where((c) => c.method == 'createNotificationChannel'),
+          hasLength(2),
+        );
         expect(calls.map((c) => c.method), contains('zonedSchedule'));
       },
     );
@@ -398,6 +407,7 @@ void main() {
 
         expect(calls.map((c) => c.method).toList(), [
           'initialize',
+          'createNotificationChannel',
           'createNotificationChannel',
           'cancelAll',
           'canScheduleExactNotifications',

@@ -147,4 +147,10 @@ Android channels are created only when a notification is shown, not at `zonedSch
 existing channel's name/description is not updated by default. README states iOS keeps only 64
 pending notifications; no cap in `_rescheduleNow` was flagged in this review.
 
+Both channels created at init (2026-12-31 JST), verified in 22.2.0 source: explicit
+`createNotificationChannel` ignores `channelAction` and calls Android's create on every launch, so
+name/description of an existing channel do update on this path (importance is never raised).
+`AndroidNotificationChannel` and `AndroidNotificationDetails` defaults match for sound, vibration,
+badge, lights and audio usage; only explicit non-default fields must be kept in step.
+
 Related: [[project_stopwatch_pr_patterns]], [[project_readme_maintenance_gap]]

@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -18,6 +17,9 @@ import 'package:timezone/timezone.dart' as tz;
 const _androidChannelId = 'flash_points_v2';
 const _androidChannelName = 'フラッシュポイント通知';
 const _androidChannelDescription = '完了時刻・指定時刻・タイマーのフラッシュポイントの通知';
+// Max so a flash-point notification appears as a heads-up popup instead of
+// only showing silently in the shade.
+const Importance _flashImportance = Importance.max;
 // Separate from the flash channel so it can be muted on its own.
 const _advanceChannelId = 'session_advance';
 const _advanceChannelName = '○日前の通知';
@@ -77,24 +79,36 @@ class NotificationService {
         iOS: darwinSettings,
       ),
     );
-    await _createAdvanceChannel();
+    await _createChannels();
   }
 
   // Android otherwise creates a channel only when its first notification is
-  // shown, so it could not be muted until days after the notice is set up.
+  // shown, so it could not be muted until then.
+  Future<void> _createChannels() async {
+    await _createChannel(
+      const AndroidNotificationChannel(
+        _androidChannelId,
+        _androidChannelName,
+        description: _androidChannelDescription,
+        importance: _flashImportance,
+      ),
+    );
+    await _createChannel(
+      const AndroidNotificationChannel(
+        _advanceChannelId,
+        _advanceChannelName,
+        description: _advanceChannelDescription,
+      ),
+    );
+  }
+
   // A failure only delays the channel to its first notification, so it must
-  // not fail init and with it every other notification.
-  Future<void> _createAdvanceChannel() async {
+  // not fail init and with it every notification.
+  Future<void> _createChannel(AndroidNotificationChannel channel) async {
     try {
-      await _androidPlugin?.createNotificationChannel(
-        const AndroidNotificationChannel(
-          _advanceChannelId,
-          _advanceChannelName,
-          description: _advanceChannelDescription,
-        ),
-      );
-    } on PlatformException catch (e) {
-      debugPrint('Could not create channel $_advanceChannelId: $e');
+      await _androidPlugin?.createNotificationChannel(channel);
+    } on Exception catch (e) {
+      debugPrint('Could not create channel ${channel.id}: $e');
     }
   }
 
@@ -247,9 +261,7 @@ class NotificationService {
       _androidChannelId,
       _androidChannelName,
       channelDescription: _androidChannelDescription,
-      // Max importance so a flash-point notification appears as a
-      // heads-up popup instead of only showing silently in the shade.
-      importance: Importance.max,
+      importance: _flashImportance,
       priority: Priority.high,
     ),
   );
