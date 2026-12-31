@@ -1,0 +1,19 @@
+name: timing_store
+description: "F0 spike: native storage and clock shared by every Flutter engine."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  ffi: ^2.1.0
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.iq3run.timing_store
+        pluginClass: TimingStorePlugin
