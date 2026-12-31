@@ -95,6 +95,14 @@ Gradle の wrapper はこのフォルダにないので、`gradle` がない環�
 android/gradlew -p addons/line-unread :app:assembleRelease
 ```
 
+配布するときは、[使い方マニュアル](../../docs/user-manual.md)の記載に合わせて、次の名前に変えて渡します
+（パスはリポジトリのルートからです）。CI の成果物は debug ビルドなので、配布には使いません。
+
+| ビルドの出力 | 配布する名前 |
+| --- | --- |
+| `build/app/outputs/flutter-apk/app-release.apk`（本体） | `session-timer.apk` |
+| `addons/line-unread/app/build/outputs/apk/release/app-release.apk` | `session-timer-line-unread.apk` |
+
 ## 構成
 
 | ファイル | 役割 |
