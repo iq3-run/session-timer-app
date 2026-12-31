@@ -429,14 +429,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.0.2"
-  ntp:
+  ntp_dart:
     dependency: "direct main"
     description:
-      name: ntp
-      sha256: "198db73e5059b334b50dbe8c626011c26576778ee9fc53f4c55c1d89d08ed2d2"
+      name: ntp_dart
+      sha256: d197329f53b6ad664ae5f642a3627eb6d1e485ae5097b5e2d5a1e81e45fb6fed
       url: "https://pub.dev"
     source: hosted
-    version: "2.0.0"
+    version: "1.6.1"
   objective_c:
     dependency: transitive
     description:
