@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:session_timer/core/timing/preferences_timing_store.dart';
+import 'package:session_timer/core/timing/timing_platform.dart';
 import 'package:session_timer/features/timer/timer_state.dart';
 import 'package:session_timer/features/timing/timing_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -71,6 +72,51 @@ void main() {
     final state = container.read(timingControllerProvider).value!.state;
     expect(state.timer(1).isSet, isFalse);
     expect(state.stopwatch.isRunning, isFalse);
+  });
+
+  test('a change of the device clock is noticed on refresh', () async {
+    var elapsed = 0;
+    final store = PreferencesTimingStore(() => elapsed);
+    final container = ProviderContainer(
+      overrides: [
+        timingPlatformProvider.overrideWithValue(
+          TimingPlatform(store: store, elapsedMs: () => elapsed),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final before = await container.read(timingControllerProvider.future);
+
+    // `T` runs on while the wall clock stays: as if the clock was set back.
+    elapsed += 60000;
+    await controllerOf(container).refresh();
+
+    expect(container.read(timingControllerProvider).value, isNot(before));
+  });
+
+  test('a linked deadline before the start of T can still be read', () async {
+    const elapsed = 1000;
+    final store = PreferencesTimingStore(() => elapsed);
+    ProviderContainer openSoonAfterStart() {
+      final container = ProviderContainer(
+        overrides: [
+          timingPlatformProvider.overrideWithValue(
+            TimingPlatform(store: store, elapsedMs: () => elapsed),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    final controller = controllerOf(openSoonAfterStart());
+    await controller.setElapsed(const Duration(minutes: 30));
+    await controller.startTimer(TimerMode.linked, _fiveMinutes);
+
+    final view = await openSoonAfterStart().read(
+      timingControllerProvider.future,
+    );
+    expect(view.state.timer(1).deadlineT, isNegative);
   });
 
   test('unreadable data is kept until the user starts over', () async {

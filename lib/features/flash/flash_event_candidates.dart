@@ -16,8 +16,9 @@ final flashEventCandidatesProvider = Provider<List<FlashEvent>>((ref) {
   final completion = ref.watch(completionTimeControllerProvider).value;
   final targets = ref.watch(timeTargetsControllerProvider).value ?? const [];
   final timing = ref.watch(timingControllerProvider).value;
-  // Watched so that the timer's instants follow a new offset.
-  ref.watch(ntpOffsetMsProvider);
+  // Watched so that the timer's instants follow a new offset. In whole
+  // seconds: a sync's jitter is not worth registering every alarm again.
+  ref.watch(ntpOffsetMsProvider.select((ms) => ms ~/ 1000));
   final timer = timing?.timerAt(ref.read(correctedNowProvider)());
   final flashPoints =
       ref.watch(flashPointsControllerProvider).value ?? const [];

@@ -27,8 +27,9 @@ final notificationCandidateEventsProvider = Provider<List<FlashEvent>?>((ref) {
   final completionAsync = ref.watch(completionTimeControllerProvider);
   final targetsAsync = ref.watch(timeTargetsControllerProvider);
   final timingAsync = ref.watch(timingControllerProvider);
-  // Watched so that the timer's instants follow a new offset.
-  ref.watch(ntpOffsetMsProvider);
+  // Watched so that the timer's instants follow a new offset. In whole
+  // seconds: a sync's jitter is not worth registering every alarm again.
+  ref.watch(ntpOffsetMsProvider.select((ms) => ms ~/ 1000));
   final flashPointsAsync = ref.watch(flashPointsControllerProvider);
   final scheduleAsync = ref.watch(sessionEventsProvider);
   final advanceAsync = ref.watch(advanceNotificationSettingsControllerProvider);

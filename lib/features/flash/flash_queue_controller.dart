@@ -79,7 +79,8 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     final sourcesHealthy =
         completionAsync.hasValue &&
         targetsAsync.hasValue &&
-        timingAsync.hasValue &&
+        // Unreadable data has no timer events, and stays unreadable.
+        (timingAsync.hasValue || timingAsync.hasError) &&
         flashPointsAsync.hasValue;
     if (sourcesHealthy) _purgeQueuedEventsNoLongerCandidates(candidates);
 

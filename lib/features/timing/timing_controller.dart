@@ -4,6 +4,7 @@ import 'package:session_timer/core/async/serial_queue.dart';
 import 'package:session_timer/core/timing/timing_operations.dart';
 import 'package:session_timer/core/timing/timing_platform.dart';
 import 'package:session_timer/core/timing/timing_processor.dart';
+import 'package:session_timer/core/timing/timing_state.dart';
 import 'package:session_timer/features/timer/timer_state.dart';
 import 'package:session_timer/features/timing/timing_view.dart';
 import 'package:timing_store/timing_store.dart';
@@ -26,9 +27,14 @@ final timingControllerProvider =
       retry: (_, _) => null,
     );
 
+/// A smaller move of the wall clock against `T` is not worth redoing anything.
+const _clockChangeThresholdMs = 1000;
+
 /// The stopwatch and the timer, as one stored value.
 class TimingController extends AsyncNotifier<TimingView> {
   final _queue = SerialQueue();
+  int? _wallMinusT;
+  int _clockChanges = 0;
 
   TimingPlatform get _platform => ref.read(timingPlatformProvider);
 
@@ -84,8 +90,15 @@ class TimingController extends AsyncNotifier<TimingView> {
     _publish(await _processor.process());
   });
 
-  /// Remembers "now" for the next reboot to measure from.
-  Future<void> checkpoint() => _run(() => _platform.store.checkpoint());
+  /// Remembers "now" for the next reboot to measure from. A failure is only
+  /// logged: it says nothing about the value being shown.
+  Future<void> checkpoint() => _queue.run(() async {
+    try {
+      await _platform.store.checkpoint();
+    } on Object catch (error) {
+      debugPrint('TimingController: checkpoint failed: $error');
+    }
+  });
 
   /// Discards data that cannot be read. Only on the user's request.
   Future<void> startOver() => _run(() async {
@@ -114,6 +127,9 @@ class TimingController extends AsyncNotifier<TimingView> {
 
   Future<void> _send(TimingOperation operation) async {
     final sent = await _processor.send(operation);
+    // Recorded but not applied yet: the next run applies it, and asking the
+    // user to try again would apply it twice.
+    if (sent.accepted && sent.result is TimingBusy) return;
     _publish(sent.result);
     if (!sent.accepted && sent.result is TimingApplied) {
       throw StateError('too many pending operations');
@@ -125,14 +141,28 @@ class TimingController extends AsyncNotifier<TimingView> {
   }
 
   TimingView _view(TimingResult result) => switch (result) {
-    TimingApplied(:final state, :final base) => TimingView(
-      state: state,
-      base: base,
-      elapsedMs: _platform.elapsedMs,
-    ),
+    TimingApplied(:final state, :final base) => _applied(state, base),
     TimingUnavailable(:final snapshot) => throw TimingUnavailableException(
       snapshot,
     ),
     TimingBusy() => throw StateError('the timing store is busy'),
   };
+
+  TimingView _applied(TimingState state, int base) {
+    final elapsedMs = _platform.elapsedMs;
+    final wallMinusT =
+        DateTime.now().millisecondsSinceEpoch - elapsedMs() - base;
+    final previous = _wallMinusT;
+    if (previous == null ||
+        (wallMinusT - previous).abs() > _clockChangeThresholdMs) {
+      if (previous != null) _clockChanges++;
+      _wallMinusT = wallMinusT;
+    }
+    return TimingView(
+      state: state,
+      base: base,
+      elapsedMs: elapsedMs,
+      clockChanges: _clockChanges,
+    );
+  }
 }

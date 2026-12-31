@@ -16,11 +16,16 @@ class TimingView {
     required this.state,
     required this.base,
     required this.elapsedMs,
+    this.clockChanges = 0,
   });
 
   final TimingState state;
   final int base;
   final int Function() elapsedMs;
+
+  /// Counts changes of the device clock, so that what was worked out in
+  /// wall-clock terms is worked out again.
+  final int clockChanges;
 
   int get t => elapsedMs() + base;
 
@@ -48,8 +53,10 @@ class TimingView {
   bool operator ==(Object other) =>
       other is TimingView &&
       other.base == base &&
+      other.clockChanges == clockChanges &&
       jsonEncode(other.state.toJson()) == jsonEncode(state.toJson());
 
   @override
-  int get hashCode => Object.hash(base, jsonEncode(state.toJson()));
+  int get hashCode =>
+      Object.hash(base, clockChanges, jsonEncode(state.toJson()));
 }
