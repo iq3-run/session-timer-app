@@ -1,6 +1,21 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
 }
+
+// The main app's upload key: the two apps must share a signature to talk to
+// each other (signature-level permission), in release as in debug.
+val keystorePropertiesFile = rootProject.file("../../android/key.properties")
+val hasReleaseKeystore = keystorePropertiesFile.exists()
+val keystoreProperties = Properties()
+if (hasReleaseKeystore) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+}
+
+fun requiredKeystoreProperty(key: String): String =
+    keystoreProperties.getProperty(key)
+        ?: error("$key is missing in ${keystorePropertiesFile.path}")
 
 android {
     namespace = "com.iq3run.session_timer.addon.line"
@@ -24,11 +39,28 @@ android {
             keyAlias = "shareddebug"
             keyPassword = "android"
         }
+        if (hasReleaseKeystore) {
+            create("release") {
+                keyAlias = requiredKeystoreProperty("keyAlias")
+                keyPassword = requiredKeystoreProperty("keyPassword")
+                // A relative storeFile is relative to the main app's module.
+                storeFile = rootProject.file("../../android/app")
+                    .resolve(requiredKeystoreProperty("storeFile"))
+                storePassword = requiredKeystoreProperty("storePassword")
+            }
+        }
     }
 
     buildTypes {
         debug {
             signingConfig = signingConfigs.getByName("shareddebug")
+        }
+        release {
+            // Left unsigned without the key: an APK signed with any other key
+            // could not connect to the released main app.
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

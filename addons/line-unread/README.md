@@ -62,7 +62,38 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 ```
 
 `ANDROID_HOME`（または `local.properties` の `sdk.dir`）が要ります。本体のビルドには影響しません。
-CI は `.github/workflows/addon-line.yml` です。
+CI は `.github/workflows/addon-line.yml` です（debug のみ）。
+
+### 配布用（release）
+
+本体と同じ鍵で署名します。先に [本体の README の「リリース署名」](../../README.md#リリース署名android) の
+とおり `android/key.properties` を用意してから、次を実行します。
+
+```bash
+cd addons/line-unread
+gradle :app:assembleRelease
+```
+
+出力は `app/build/outputs/apk/release/app-release.apk` です。`android/key.properties` がないと、
+署名なしの `app-release-unsigned.apk` になり、端末に入れられません。
+
+つながるのは、同じ `key.properties` でビルドした本体の APK を直接配布する場合だけです。Play ストアから
+入れた本体は、Google 側の鍵（Play App Signing）で署名されるため、このアドオンとは接続できません。
+
+配布する前に、本体と署名が同じことを確かめます（`apksigner` は Android SDK の build-tools にあります）。
+2 つの `SHA-256 digest` が一致し、`Android Debug` でないことを見ます。
+
+```bash
+apksigner verify --print-certs <本体の APK>
+apksigner verify --print-certs <アドオンの APK>
+```
+
+Gradle の wrapper はこのフォルダにないので、`gradle` がない環境では、本体の wrapper を使えます
+（本体を一度ビルドすると生成されます）。リポジトリのルートで実行します。
+
+```bash
+android/gradlew -p addons/line-unread :app:assembleRelease
+```
 
 ## 構成
 

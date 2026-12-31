@@ -54,6 +54,9 @@ Play Storeへの配布に使う release ビルドは、専用の upload keystore
 4. `flutter build apk --release` / `flutter build appbundle --release` で
    署名済みビルドを生成できる
 
+LINE 未読アドオン（[addons/line-unread](addons/line-unread/README.md)）も同じ `key.properties` で署名する。
+鍵を変えるときは、アドオンも作り直す。
+
 Play App Signing を利用する前提のため、upload keyを紛失してもPlay Console側で
 リセット申請が可能（実際の配布用署名鍵はGoogle側で別管理される）。
 
