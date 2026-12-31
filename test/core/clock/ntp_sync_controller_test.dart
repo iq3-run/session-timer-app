@@ -316,8 +316,11 @@ void main() {
   });
 
   group('fetchNtpOffsetMs', () {
-    Future<int> fetchFrom(Duration serverAhead, {int stratum = 1}) async {
-      final server = await _startFakeServer(serverAhead, stratum: stratum);
+    Future<int> fetchFrom(
+      Duration serverAhead, {
+      _ReplyShape shape = const _ReplyShape(),
+    }) async {
+      final server = await _startFakeServer(serverAhead, shape);
       addTearDown(server.close);
       return fetchNtpOffsetMs(
         InternetAddress.loopbackIPv4.address,
@@ -337,28 +340,52 @@ void main() {
       );
     });
 
-    test('rejects a reply that carries no usable time', () async {
+    for (final (name, shape) in const [
+      ('stratum 16', _ReplyShape(stratum: 16)),
+      ("a Kiss-o'-Death (stratum 0)", _ReplyShape(stratum: 0)),
+      ('an unsynchronised server (leap 3)', _ReplyShape(leap: 3)),
+    ]) {
+      test('rejects $name', () async {
+        await expectLater(
+          fetchFrom(Duration.zero, shape: shape),
+          // A timeout would mean the fake never answered.
+          throwsA(
+            allOf(isA<NtpException>(), isNot(isA<TimeoutException>())),
+          ),
+        );
+      });
+    }
+
+    test('ignores a reply to some other request until it times out', () async {
       await expectLater(
-        fetchFrom(Duration.zero, stratum: 16),
-        // A timeout would mean the fake never answered.
-        throwsA(allOf(isA<NtpException>(), isNot(isA<TimeoutException>()))),
+        fetchFrom(Duration.zero, shape: const _ReplyShape(echoOrigin: false)),
+        throwsA(isA<NtpTimeoutException>()),
       );
     });
   });
 }
 
+/// The header fields of a fake reply that the tests vary.
+class _ReplyShape {
+  const _ReplyShape({this.stratum = 1, this.leap = 0, this.echoOrigin = true});
+
+  final int stratum;
+  final int leap;
+  final bool echoOrigin;
+}
+
 /// A loopback SNTP server whose clock is [ahead] of this device's.
 Future<RawDatagramSocket> _startFakeServer(
-  Duration ahead, {
-  required int stratum,
-}) async {
+  Duration ahead,
+  _ReplyShape shape,
+) async {
   final socket = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
   socket.listen((event) {
     if (event != RawSocketEvent.read) return;
     final request = socket.receive();
     if (request == null) return;
     socket.send(
-      _reply(request.data, DateTime.now().add(ahead), stratum),
+      _reply(request.data, DateTime.now().add(ahead), shape),
       request.address,
       request.port,
     );
@@ -366,12 +393,12 @@ Future<RawDatagramSocket> _startFakeServer(
   return socket;
 }
 
-Uint8List _reply(Uint8List request, DateTime serverTime, int stratum) {
+Uint8List _reply(Uint8List request, DateTime serverTime, _ReplyShape shape) {
   const serverModeVersion4 = 0x24;
   final reply = Uint8List(48)
-    ..[0] = serverModeVersion4
-    ..[1] = stratum
-    ..setRange(24, 32, request, 40);
+    ..[0] = serverModeVersion4 | (shape.leap << 6)
+    ..[1] = shape.stratum;
+  if (shape.echoOrigin) reply.setRange(24, 32, request, 40);
   _writeServerTimestamps(reply, serverTime);
   return reply;
 }
