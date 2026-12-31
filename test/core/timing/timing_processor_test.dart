@@ -347,6 +347,32 @@ void main() {
     });
   }
 
+  const flagged = <String, Map<String, Object?>>{
+    'the stopwatch': {
+      'stopwatch': {'accumulatedMs': 5000, 'uncertain': 'true'},
+      'timers': timers,
+      'seenUncertainEpoch': 0,
+    },
+    'a timer': {
+      'stopwatch': stopwatch,
+      'timers': {
+        '1': {'mode': 'normal', 'deadlineT': 9000, 'uncertain': null},
+      },
+      'seenUncertainEpoch': 0,
+    },
+  };
+  for (final MapEntry(:key, :value) in flagged.entries) {
+    test('rejects an uncertain flag of the wrong type on $key', () async {
+      store.state = value;
+      await record(0, add30());
+
+      expect(await processor.process(), isA<TimingUnavailable>());
+      expect(store.commits, 0);
+      expect(store.state, value);
+      expect(store.inbox, hasLength(1));
+    });
+  }
+
   test('reads the document sample shared with the Kotlin tests', () async {
     final sample = jsonDecode(
       File(

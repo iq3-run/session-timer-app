@@ -16,7 +16,7 @@ class TimedStopwatch {
     accumulatedMs: _required(json, 'accumulatedMs'),
     runningSinceT: _int(json['runningSinceT']),
     lapStartMs: _int(json['lapStartMs']),
-    uncertain: json['uncertain'] == true,
+    uncertain: _flag(json, 'uncertain'),
   );
 
   final int accumulatedMs;
@@ -86,7 +86,7 @@ class TimedTimer {
   factory TimedTimer.fromJson(Map<String, Object?> json) => TimedTimer(
     mode: timerModeNamed(json['mode']),
     deadlineT: _int(json['deadlineT']),
-    uncertain: json['uncertain'] == true,
+    uncertain: _flag(json, 'uncertain'),
   );
 
   final TimerMode mode;
@@ -180,6 +180,13 @@ int? _int(Object? value) => switch (value) {
   final int number when number >= 0 => number,
   _ => throw FormatException('not a whole, non-negative number: $value'),
 };
+
+bool _flag(Map<String, Object?> json, String key) {
+  if (!json.containsKey(key)) return false;
+  final value = json[key];
+  if (value is bool) return value;
+  throw FormatException('not true or false: $key');
+}
 
 int _required(Map<String, Object?> json, String key) =>
     _int(json[key]) ?? (throw FormatException('missing $key'));
