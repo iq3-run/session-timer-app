@@ -9,11 +9,7 @@ data class Checkpoint(val t: Long, val elapsed: Long, val wall: Long, val bootCo
 /** `T = elapsed + base`. [uncertain] means time may have been lost or gained. */
 data class Restored(val base: Long, val rebooted: Boolean, val uncertain: Boolean)
 
-/**
- * The time axis timers and stopwatches are measured on. It follows
- * `elapsedRealtime` within a boot and estimates the gap across a reboot from the
- * wall clock, which the user can change: see the plan, section 4.4.
- */
+// Across a reboot the gap comes from the wall clock, which the user can change.
 object TimeAxis {
     private const val TOLERANCE_MS = 5_000L
 

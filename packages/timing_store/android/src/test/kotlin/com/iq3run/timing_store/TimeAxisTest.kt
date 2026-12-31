@@ -3,7 +3,6 @@ package com.iq3run.timing_store
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** One test per row of the table in the plan, section 4.4. */
 class TimeAxisTest {
     private val last = Checkpoint(t = 1_000_000, elapsed = 500_000, wall = 2_000_000_000_000, bootCount = 7)
 

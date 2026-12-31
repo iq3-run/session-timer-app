@@ -17,7 +17,8 @@ final class MethodChannelTimingStore implements TimingStore {
         jsonDecode(reply['document']! as String) as Map<String, Object?>,
       ),
       'newerSchema' => StoreNewerSchema(reply['schema']! as int),
-      _ => StoreCorrupt('${reply['reason']}'),
+      'corrupt' => StoreCorrupt('${reply['reason']}'),
+      final status => throw StateError('unknown snapshot status: $status'),
     };
   }
 

@@ -6,6 +6,8 @@ import 'package:ffi/ffi.dart';
 /// same clock as Android's `SystemClock.elapsedRealtime`.
 const _clockBoottime = 7;
 
+const _nanosPerMilli = 1000000;
+
 final class _Timespec extends Struct {
   @Long()
   external int seconds;
@@ -29,7 +31,7 @@ int boottimeMillis() {
       throw StateError('clock_gettime(CLOCK_BOOTTIME) failed');
     }
     return spec.ref.seconds * Duration.millisecondsPerSecond +
-        spec.ref.nanoseconds ~/ (1000 * 1000);
+        spec.ref.nanoseconds ~/ _nanosPerMilli;
   } finally {
     calloc.free(spec);
   }

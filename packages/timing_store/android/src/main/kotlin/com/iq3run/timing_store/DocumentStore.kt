@@ -30,10 +30,7 @@ class StoreEnvironment(
     val earliestWall: Long,
 )
 
-/**
- * The single document holding timer and stopwatch state and the operations not
- * yet applied to it. Use one instance per file: its monitor is the lock.
- */
+// One instance per file: its monitor is the lock.
 class DocumentStore(private val file: File, private val env: StoreEnvironment) {
     @Synchronized
     fun snapshot(): Snapshot {
@@ -58,10 +55,7 @@ class DocumentStore(private val file: File, private val env: StoreEnvironment) {
         return seq
     }
 
-    /**
-     * Stores [state] and drops the [processed] operations, only if nothing was
-     * written since [storeId] and [revision] were read.
-     */
+    /** Refused when something was written since [storeId] and [revision] were read. */
     @Synchronized
     fun commit(storeId: String, revision: Long, state: JSONObject, processed: Set<Long>): Boolean {
         val doc = readable()
@@ -104,7 +98,8 @@ class DocumentStore(private val file: File, private val env: StoreEnvironment) {
         doc.getLong("revision")
         doc.getLong("nextSeq")
         doc.getJSONObject("state")
-        doc.getJSONArray("inbox")
+        val inbox = doc.getJSONArray("inbox")
+        for (i in 0 until inbox.length()) inbox.getJSONObject(i).getLong("seq")
         doc.getJSONObject("clock").getLong("base")
         doc.getJSONObject("clock").getInt("uncertainEpoch")
         checkpointOf(doc.getJSONObject("clock"))

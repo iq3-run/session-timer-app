@@ -165,6 +165,62 @@ class DocumentStoreTest {
     }
 
     @Test
+    fun `a re-base that cannot be saved is not handed out`() {
+        append()
+        now = ClockReading(elapsed = 500, wall = 2_060_000, bootCount = 2)
+        failReplace = true
+        assertFailsWith<IOException> { store.snapshot() }
+
+        failReplace = false
+        val first = assertIs<Snapshot.Ready>(newStore().snapshot()).document.getJSONObject("clock")
+        now = now.copy(wall = 9_000_000)
+        val second = assertIs<Snapshot.Ready>(newStore().snapshot()).document.getJSONObject("clock")
+
+        assertEquals(first.getLong("base"), second.getLong("base"))
+    }
+
+    @Test
+    fun `a failed commit keeps the operations`() {
+        append()
+        val read = document()
+        failReplace = true
+
+        assertFailsWith<IOException> { commit(read, 1) }
+
+        failReplace = false
+        assertEquals(1, newStore().let { assertIs<Snapshot.Ready>(it.snapshot()) }.document.getJSONArray("inbox").length())
+    }
+
+    @Test
+    fun `an operation without a number makes the document corrupt`() {
+        append()
+        file.writeText(file.readText().replace("\"seq\":", "\"x\":"))
+
+        assertIs<Snapshot.Corrupt>(store.snapshot())
+    }
+
+    @Test
+    fun `commits racing with appends lose nothing`() {
+        val processed = mutableSetOf<Long>()
+        val writer = Thread { repeat(50) { append() } }
+        val reader = Thread {
+            repeat(50) {
+                val read = document()
+                val inbox = read.getJSONArray("inbox")
+                val seqs = (0 until inbox.length()).map { inbox.getJSONObject(it).getLong("seq") }
+                if (commit(read, *seqs.toLongArray())) processed.addAll(seqs)
+            }
+        }
+
+        listOf(writer, reader).forEach { it.start() }
+        listOf(writer, reader).forEach { it.join() }
+
+        val pending = document().getJSONArray("inbox")
+        val left = (0 until pending.length()).map { pending.getJSONObject(it).getLong("seq") }
+        assertEquals((1L..50L).toList(), (processed + left).sorted())
+    }
+
+    @Test
     fun `concurrent appends are all kept`() {
         val threads = List(8) { Thread { repeat(10) { append() } } }
 

@@ -236,6 +236,7 @@ NTP 時計（別の記録。UI だけが読み書き）-> 時刻表示と通知�
   inbox: [ { version, seq, kind, 対象の実体, T, action, args } ] }
 ```
 
+- `clock`には`uncertainEpoch`（不確かな復元の回数）を持つ。Dart側は、これが増えたら動作中の項目に印を付ける。
 - ストップウォッチは`accumulatedMs`と`runningSinceT`、タイマーは`mode`と`deadlineT`を持つ。それぞれ`uncertain`（不確か）の印を持つ。
 - UIとウィジェットの操作は、すべて「記録（append）、適用、確定（commit）」の順に通す。
 - `append`は、ロックの中で`seq`を採番し、時刻`T`を付けて保存する。
