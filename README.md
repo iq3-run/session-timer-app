@@ -4,6 +4,8 @@
 
 詳細な機能仕様は [docs/session-timer-spec.md](docs/session-timer-spec.md) を参照。UI設計の参考実装（HTMLプロトタイプ）は [docs/session-timer.html](docs/session-timer.html)。
 
+利用者向けの使い方（インストールと許可の手順を含む）は [docs/user-manual.md](docs/user-manual.md) を参照。
+
 ## 技術スタック
 
 - Flutter (Dart)
