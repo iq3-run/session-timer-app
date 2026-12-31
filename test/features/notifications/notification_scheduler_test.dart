@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,8 +45,22 @@ class _RecordingService extends NotificationService {
   @override
   Future<void> init() async {}
 
+  bool failPermission = false;
+  Completer<void>? permissionPrompt;
+  Completer<void>? exactCheck;
+  bool? exactAllowed = false;
+
   @override
-  Future<void> requestPermissions() async {}
+  Future<void> requestPermissions() async {
+    if (failPermission) throw Exception('request failed');
+    await permissionPrompt?.future;
+  }
+
+  @override
+  Future<bool?> exactAlarmsAllowed() async {
+    await exactCheck?.future;
+    return exactAllowed;
+  }
 
   @override
   bool clearSuppressed() {
@@ -69,7 +85,78 @@ class _RecordingService extends NotificationService {
   }
 }
 
+Future<void> _pumpScheduler(
+  WidgetTester tester,
+  _RecordingService service,
+) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        notificationServiceProvider.overrideWithValue(service),
+        notificationCandidateEventsProvider.overrideWithValue(const []),
+      ],
+      child: const MaterialApp(
+        home: NotificationScheduler(child: SizedBox()),
+      ),
+    ),
+  );
+  await tester.pump();
+}
+
+Future<void> _resume(WidgetTester tester) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  await tester.pump();
+}
+
 void main() {
+  testWidgets('a failed permission request still schedules', (tester) async {
+    final service = _RecordingService()..failPermission = true;
+
+    await _pumpScheduler(tester, service);
+
+    expect(service.rescheduled, hasLength(2));
+  });
+
+  testWidgets('an unanswered permission prompt does not delay scheduling', (
+    tester,
+  ) async {
+    final service = _RecordingService()..permissionPrompt = Completer<void>();
+
+    await _pumpScheduler(tester, service);
+
+    expect(service.rescheduled, hasLength(1));
+  });
+
+  testWidgets('scheduling is queued without waiting for the permission check', (
+    tester,
+  ) async {
+    final service = _RecordingService()..exactCheck = Completer<void>();
+
+    await _pumpScheduler(tester, service);
+
+    expect(service.rescheduled, isNotEmpty);
+  });
+
+  testWidgets('resuming reschedules only if exact alarms changed', (
+    tester,
+  ) async {
+    final service = _RecordingService();
+    await _pumpScheduler(tester, service);
+    service.rescheduled.clear();
+
+    await _resume(tester);
+    expect(service.rescheduled, isEmpty);
+
+    service.exactAllowed = true;
+    await _resume(tester);
+    expect(service.rescheduled, hasLength(1));
+
+    // Revoked again: the alarms have to become inexact ones.
+    service.exactAllowed = false;
+    await _resume(tester);
+    expect(service.rescheduled, hasLength(2));
+  });
+
   testWidgets(
     'leaving the foreground restores notifications cancelled for a flash '
     '(#95)',

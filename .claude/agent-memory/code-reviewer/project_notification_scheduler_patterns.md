@@ -153,4 +153,13 @@ name/description of an existing channel do update on this path (importance is ne
 `AndroidNotificationChannel` and `AndroidNotificationDetails` defaults match for sound, vibration,
 badge, lights and audio usage; only explicit non-default fields must be kept in step.
 
+## Startup exact-alarm request removed, issue #179 (2026-12-31 JST)
+
+Supersedes the issue #39 note above: exact alarms are requested only from the settings button,
+never at startup (decided spec). Reschedule on resume happens only when that permission changed,
+on purpose: every resume would drop late, undelivered inexact alarms. Reschedules use
+`cancelAllPendingNotifications()` so shown notifications stay; verified in 22.2.0 source that the
+removed `cancel(id)` path still clears a shown one. Do not re-flag either choice. When permission
+behaviour changes, grep `AndroidManifest.xml` comments too: they name the Dart method that asks.
+
 Related: [[project_stopwatch_pr_patterns]], [[project_readme_maintenance_gap]]

@@ -8,11 +8,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
-    <!-- Requested at runtime (NotificationService.requestPermissions) so
-         flash-point notifications can fire at their exact scheduled time
-         instead of Android's battery-optimized inexact window. Android
-         13+ requires the user to grant this explicitly; the app falls
-         back to inexact scheduling when it isn't granted. -->
+    <!-- Granted by the user from the settings sheet; without it alarms are inexact. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <!-- Guards the link to the LINE unread add-on (addons/line-unread/, #132). This
          app defines the permission and the add-on's service requires it, so only an app
