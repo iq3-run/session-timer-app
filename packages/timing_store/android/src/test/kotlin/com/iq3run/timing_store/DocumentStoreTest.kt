@@ -133,6 +133,14 @@ class DocumentStoreTest {
     }
 
     @Test
+    fun `a schema that never existed is corrupt`() {
+        append()
+        file.writeText(file.readText().replace("\"schema\":1", "\"schema\":0"))
+
+        assertIs<Snapshot.Corrupt>(store.snapshot())
+    }
+
+    @Test
     fun `a newer schema is not overwritten`() {
         file.writeText("""{"schema": 2}""")
 

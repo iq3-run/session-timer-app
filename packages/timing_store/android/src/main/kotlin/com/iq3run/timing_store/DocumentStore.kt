@@ -88,7 +88,11 @@ class DocumentStore(private val file: File, private val env: StoreEnvironment) {
     private fun parse(): Snapshot = try {
         val doc = JSONObject(file.readText())
         val schema = doc.getInt("schema")
-        if (schema > SCHEMA) Snapshot.NewerSchema(schema) else Snapshot.Ready(validated(doc))
+        when {
+            schema > SCHEMA -> Snapshot.NewerSchema(schema)
+            schema < SCHEMA -> Snapshot.Corrupt("unknown schema $schema")
+            else -> Snapshot.Ready(validated(doc))
+        }
     } catch (e: JSONException) {
         Snapshot.Corrupt(e.message ?: "not a timing document")
     }
