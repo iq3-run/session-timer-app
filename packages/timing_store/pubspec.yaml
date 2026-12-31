@@ -1,0 +1,23 @@
+name: timing_store
+description: "Storage and clock shared by every Flutter engine, receiver and widget of this app."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  ffi: ^2.1.0
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.iq3run.timing_store
+        pluginClass: TimingStorePlugin
