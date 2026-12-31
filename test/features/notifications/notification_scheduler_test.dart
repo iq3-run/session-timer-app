@@ -150,6 +150,11 @@ void main() {
     service.exactAllowed = true;
     await _resume(tester);
     expect(service.rescheduled, hasLength(1));
+
+    // Revoked again: the alarms have to become inexact ones.
+    service.exactAllowed = false;
+    await _resume(tester);
+    expect(service.rescheduled, hasLength(2));
   });
 
   testWidgets(
