@@ -52,10 +52,11 @@ class _NotificationSchedulerState extends ConsumerState<NotificationScheduler>
   /// has anything to restore.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed ||
-        state == AppLifecycleState.inactive) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_rescheduleIfExactAlarmsChanged());
       return;
     }
+    if (state == AppLifecycleState.inactive) return;
     if (ref.read(notificationServiceProvider).clearSuppressed()) {
       _restorePending = true;
     }
@@ -98,21 +99,50 @@ class _NotificationSchedulerState extends ConsumerState<NotificationScheduler>
     final service = ref.read(notificationServiceProvider);
     try {
       await service.init();
-      await service.requestPermissions();
-      // `ref.listen` in build() only fires on a *change* to the candidate
-      // list, not for its current value — schedule explicitly for whatever
-      // it already is by the time init finishes, rather than relying on a
-      // source provider happening to still be mid-load.
-      final offsetMs = ref.read(ntpOffsetMsProvider);
-      // Not loaded yet (null): the listener in build() schedules once the
-      // sources arrive, and cancelling what is registered for an empty
-      // list in the meantime would lose it.
-      final events = ref.read(notificationCandidateEventsProvider);
-      if (events == null) return;
-      await service.rescheduleAll(events, ntpOffsetMs: offsetMs);
-      _appliedOffsetMs = offsetMs;
-    } on Exception catch (e) {
+    } on Object catch (e) {
       debugPrint('NotificationScheduler: failed to initialize: $e');
+      return;
+    }
+    // Before asking: the prompt may stay unanswered for a long time.
+    await _scheduleCurrent();
+    await _requestPermissions(service);
+    // Again, as iOS may not keep what was added before it was allowed.
+    await _scheduleCurrent();
+  }
+
+  /// `ref.listen` in build() only fires on a *change* to the candidate list,
+  /// not for its current value, so that one has to be scheduled explicitly.
+  Future<void> _scheduleCurrent() async {
+    if (!mounted) return;
+    // Not loaded yet (null): the listener in build() schedules once the
+    // sources arrive, and cancelling what is registered for an empty list in
+    // the meantime would lose it.
+    final events = ref.read(notificationCandidateEventsProvider);
+    if (events != null) await _reschedule(events);
+  }
+
+  // A refused or failed request must not stop the alarms being registered.
+  Future<void> _requestPermissions(NotificationService service) async {
+    try {
+      await service.requestPermissions();
+    } on Object catch (e) {
+      debugPrint('NotificationScheduler: failed to request permission: $e');
+    }
+  }
+
+  /// The user may have granted (or revoked) exact alarms while away. Only
+  /// then: re-registering on every resume would drop a late inexact alarm
+  /// that is past its time but not delivered yet.
+  Future<void> _rescheduleIfExactAlarmsChanged() async {
+    try {
+      final allowed = await ref
+          .read(notificationServiceProvider)
+          .exactAlarmsAllowed();
+      if (!mounted || allowed == _appliedExactAlarms) return;
+      final events = ref.read(notificationCandidateEventsProvider);
+      if (events != null) await _reschedule(events);
+    } on Object catch (e) {
+      debugPrint('NotificationScheduler: failed to check exact alarms: $e');
     }
   }
 
@@ -139,14 +169,22 @@ class _NotificationSchedulerState extends ConsumerState<NotificationScheduler>
   /// The offset the alarms are currently registered with.
   int _appliedOffsetMs = 0;
 
+  /// Whether the alarms are currently registered as exact ones.
+  bool? _appliedExactAlarms;
+
   /// Whether the reschedule went through.
   Future<bool> _reschedule(List<FlashEvent> events) async {
     try {
       final offsetMs = ref.read(ntpOffsetMsProvider);
-      await ref
-          .read(notificationServiceProvider)
-          .rescheduleAll(events, ntpOffsetMs: offsetMs);
+      final service = ref.read(notificationServiceProvider);
+      // Nothing is awaited before rescheduleAll, so calls queue in the order
+      // made and an older list can't overtake a newer one.
+      final (exact, _) = await (
+        service.exactAlarmsAllowed(),
+        service.rescheduleAll(events, ntpOffsetMs: offsetMs),
+      ).wait;
       _appliedOffsetMs = offsetMs;
+      _appliedExactAlarms = exact;
       return true;
     } on Object catch (e) {
       debugPrint('NotificationScheduler: failed to reschedule: $e');

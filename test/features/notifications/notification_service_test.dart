@@ -50,7 +50,7 @@ void main() {
           calls.add(_RecordedCall(call.method, call.arguments));
           return switch (call.method) {
             'initialize' => true,
-            'cancelAll' => await cancelAllGate?.future,
+            'cancelAllPendingNotifications' => await cancelAllGate?.future,
             'canScheduleExactNotifications' => canScheduleExactAlarms,
             _ => null,
           };
@@ -69,10 +69,16 @@ void main() {
   );
 
   group('NotificationService.requestPermissions', () {
-    test('also requests exact-alarm permission on Android', () async {
-      final service = buildService();
+    test('asks for notifications but not for exact alarms', () async {
+      await buildService().requestPermissions();
 
-      await service.requestPermissions();
+      final methods = calls.map((c) => c.method);
+      expect(methods, contains('requestNotificationsPermission'));
+      expect(methods, isNot(contains('requestExactAlarmsPermission')));
+    });
+
+    test('exact alarms are requested only when asked for', () async {
+      await buildService().requestExactAlarms();
 
       expect(
         calls.map((c) => c.method),
@@ -87,7 +93,10 @@ void main() {
 
       await service.rescheduleAll(const []);
 
-      expect(calls.map((c) => c.method), contains('cancelAll'));
+      expect(
+        calls.map((c) => c.method),
+        contains('cancelAllPendingNotifications'),
+      );
     });
 
     test('skips events whose instant has already passed', () async {
@@ -409,10 +418,10 @@ void main() {
           'initialize',
           'createNotificationChannel',
           'createNotificationChannel',
-          'cancelAll',
+          'cancelAllPendingNotifications',
           'canScheduleExactNotifications',
           'zonedSchedule',
-          'cancelAll',
+          'cancelAllPendingNotifications',
           'canScheduleExactNotifications',
           'zonedSchedule',
         ]);

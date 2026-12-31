@@ -7,6 +7,7 @@ import 'package:session_timer/features/auto_dim/auto_dim_settings_controller.dar
 import 'package:session_timer/features/flash/flash_points_controller.dart';
 import 'package:session_timer/features/keep_screen_on/keep_screen_on_controller.dart';
 import 'package:session_timer/features/settings/auto_dim_settings_section.dart';
+import 'package:session_timer/features/settings/exact_alarm_settings_section.dart';
 import 'package:session_timer/features/settings/flash_points_settings_section.dart';
 import 'package:session_timer/features/settings/keep_screen_on_settings_section.dart';
 import 'package:session_timer/features/settings/ntp_sync_settings_section.dart';
@@ -64,6 +65,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
         onToggleFlash: _setFlashEnabled,
         onToggleNotify: _setNotifyEnabled,
       ),
+      const ExactAlarmSettingsSection(),
       KeepScreenOnSettingsSection(
         value:
             ref.watch(keepScreenOnControllerProvider).value ??

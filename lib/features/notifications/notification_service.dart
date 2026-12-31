@@ -114,17 +114,22 @@ class NotificationService {
 
   Future<void> requestPermissions() async {
     await _androidPlugin?.requestNotificationsPermission();
-    // A decline (or the plugin already having the permission, in which
-    // case this is a no-op — see `_scheduleMode`) doesn't stop notification
-    // setup: any exception here still gets caught by the caller
-    // (`NotificationScheduler._bootstrap`), and the iOS call below runs
-    // regardless since it targets a different platform implementation.
-    await _androidPlugin?.requestExactAlarmsPermission();
     await _plugin
         .resolvePlatformSpecificImplementation<
           IOSFlutterLocalNotificationsPlugin
         >()
         ?.requestPermissions(alert: true, badge: true, sound: true);
+  }
+
+  /// Whether alarms can fire at their exact time. Null where there is no such
+  /// permission (not Android).
+  Future<bool?> exactAlarmsAllowed() async =>
+      _androidPlugin?.canScheduleExactNotifications();
+
+  /// Opens the system screen where the user grants exact alarms. Not for
+  /// startup: it takes the user out of the app.
+  Future<void> requestExactAlarms() async {
+    await _androidPlugin?.requestExactAlarmsPermission();
   }
 
   AndroidFlutterLocalNotificationsPlugin? get _androidPlugin => _plugin
@@ -136,14 +141,15 @@ class NotificationService {
   /// can't be interleaved with a newer one — e.g. two rapid state edits
   /// (add two time targets back-to-back) would otherwise race, letting the
   /// older call's later `zonedSchedule`s land after the newer call's
-  /// `cancelAll()` and leave stale notifications behind. Mirrors
+  /// cancellation and leave stale notifications behind. Mirrors
   /// `StopwatchController`/`TimeTargetsController`'s `_mutationQueue`
   /// pattern (see [SerialQueue]).
   final SerialQueue _rescheduleQueue = SerialQueue();
 
   /// Cancels every pending scheduled notification and re-schedules one for
-  /// each of [events] whose instant hasn't passed yet. Called whenever the
-  /// candidate list changes (completion/target/timer state edited).
+  /// each of [events] whose instant hasn't passed yet. Notifications already
+  /// shown stay, so opening the app doesn't wipe an unread reminder. Called
+  /// whenever the candidate list changes (completion/target/timer edited).
   ///
   /// [FlashEvent.instant]s are on the NTP-corrected clock, but the OS fires
   /// the alarm by the device clock: each is registered [ntpOffsetMs] earlier
@@ -187,7 +193,7 @@ class NotificationService {
 
   Future<void> _rescheduleNow(List<FlashEvent> events, int ntpOffsetMs) async {
     await init();
-    await _plugin.cancelAll();
+    await _plugin.cancelAllPendingNotifications();
     final offset = Duration(milliseconds: ntpOffsetMs);
     final now = DateTime.now().add(offset);
     // Suppression only matters until the event's instant; forgetting it
@@ -235,8 +241,7 @@ class NotificationService {
   /// back to inexact too — the value is only read on Android regardless, but
   /// keeps this method meaningful platform-agnostically.
   Future<AndroidScheduleMode> _scheduleMode() async {
-    final exactAllowed =
-        await _androidPlugin?.canScheduleExactNotifications() ?? false;
+    final exactAllowed = await exactAlarmsAllowed() ?? false;
     return exactAllowed
         ? AndroidScheduleMode.exactAllowWhileIdle
         : AndroidScheduleMode.inexactAllowWhileIdle;
