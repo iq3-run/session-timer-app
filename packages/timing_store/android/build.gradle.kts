@@ -23,13 +23,8 @@ android {
         }
     }
 
-    buildFeatures {
-        buildConfig = true
-    }
-
     defaultConfig {
         minSdk = 24
-        buildConfigField("long", "BUILD_TIME_MS", "${System.currentTimeMillis()}L")
     }
 }
 

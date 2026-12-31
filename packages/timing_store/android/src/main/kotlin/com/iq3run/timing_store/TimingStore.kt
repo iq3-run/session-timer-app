@@ -11,8 +11,9 @@ import java.util.UUID
 
 private const val FILE = "timing_store.json"
 
-// A reset clock is years off; the margin keeps a merely slow one from counting as reset.
-private const val CLOCK_RESET_MARGIN_MS = 30L * 24 * 60 * 60 * 1000
+// 2026-01-01 UTC, before this app existed: only a reset clock reads earlier. It
+// must not move with updates, or older checkpoints would start to look wrong.
+private const val EARLIEST_PLAUSIBLE_WALL_MS = 1_767_225_600_000L
 
 /** The process-wide [DocumentStore] used by every engine, receiver and widget. */
 object TimingStore {
@@ -29,7 +30,7 @@ object TimingStore {
             clock = { read(context) },
             newStoreId = { UUID.randomUUID().toString() },
             replace = ::rename,
-            earliestWall = BuildConfig.BUILD_TIME_MS - CLOCK_RESET_MARGIN_MS,
+            earliestWall = EARLIEST_PLAUSIBLE_WALL_MS,
         ),
     )
 

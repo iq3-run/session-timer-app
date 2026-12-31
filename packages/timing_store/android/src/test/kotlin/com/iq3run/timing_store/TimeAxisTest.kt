@@ -43,6 +43,18 @@ class TimeAxisTest {
     }
 
     @Test
+    fun `a checkpoint weeks old is still measured from`() {
+        val fortyFiveDays = 45L * 24 * 60 * 60 * 1000
+
+        val restored = TimeAxis.restore(
+            last, BASE, ClockReading(40_000, last.wall + fortyFiveDays, 8), earliestWall = last.wall,
+        )
+
+        assertEquals(1_000_000 + fortyFiveDays, tAt(restored, 40_000))
+        assertEquals(false, restored.uncertain)
+    }
+
+    @Test
     fun `a checkpoint taken on a reset clock is not measured from`() {
         val reset = last.copy(wall = 5)
 
