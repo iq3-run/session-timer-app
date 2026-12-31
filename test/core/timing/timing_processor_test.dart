@@ -190,9 +190,11 @@ void main() {
 
   test('leaves state it cannot read untouched', () async {
     store.state = {
+      'stopwatch': {'accumulatedMs': 0},
       'timers': {
         '1': {'mode': 'sideways'},
       },
+      'seenUncertainEpoch': 0,
     };
     await record(0, add30());
 
@@ -312,10 +314,38 @@ void main() {
   test('rejects a fraction rather than cutting it off', () async {
     store.state = {
       'stopwatch': {'accumulatedMs': 1.5},
+      'timers': <String, Object?>{},
+      'seenUncertainEpoch': 0,
     };
 
     expect(await processor.process(), isA<TimingUnavailable>());
   });
+
+  const stopwatch = {'accumulatedMs': 5000};
+  const timers = {
+    '1': {'mode': 'normal', 'deadlineT': 9000},
+  };
+  const incomplete = <String, Map<String, Object?>>{
+    'the stopwatch': {'timers': timers, 'seenUncertainEpoch': 0},
+    'the timers': {'stopwatch': stopwatch, 'seenUncertainEpoch': 0},
+    'the elapsed time': {
+      'stopwatch': <String, Object?>{},
+      'timers': timers,
+      'seenUncertainEpoch': 0,
+    },
+    'the reboot count': {'stopwatch': stopwatch, 'timers': timers},
+  };
+  for (final MapEntry(:key, :value) in incomplete.entries) {
+    test('does not overwrite state missing $key', () async {
+      store.state = value;
+      await record(0, add30());
+
+      expect(await processor.process(), isA<TimingUnavailable>());
+      expect(store.commits, 0);
+      expect(store.state, value);
+      expect(store.inbox, hasLength(1));
+    });
+  }
 
   test('reads the document sample shared with the Kotlin tests', () async {
     final sample = jsonDecode(

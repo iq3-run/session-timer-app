@@ -13,7 +13,7 @@ class TimedStopwatch {
   });
 
   factory TimedStopwatch.fromJson(Map<String, Object?> json) => TimedStopwatch(
-    accumulatedMs: _int(json['accumulatedMs']) ?? 0,
+    accumulatedMs: _required(json, 'accumulatedMs'),
     runningSinceT: _int(json['runningSinceT']),
     lapStartMs: _int(json['lapStartMs']),
     uncertain: json['uncertain'] == true,
@@ -117,15 +117,19 @@ class TimingState {
   });
 
   /// Throws [FormatException] rather than dropping what it cannot read, so
-  /// that unreadable state is never overwritten.
-  factory TimingState.fromJson(Map<String, Object?> json) => TimingState(
-    stopwatch: TimedStopwatch.fromJson(_object(json['stopwatch'])),
-    timers: {
-      for (final MapEntry(:key, :value) in _object(json['timers']).entries)
-        timerNumber(key): TimedTimer.fromJson(_object(value)),
-    },
-    seenUncertainEpoch: _int(json['seenUncertainEpoch']) ?? 0,
-  );
+  /// that unreadable state is never overwritten. Only a new, empty store may
+  /// leave anything out.
+  factory TimingState.fromJson(Map<String, Object?> json) {
+    if (json.isEmpty) return const TimingState();
+    return TimingState(
+      stopwatch: TimedStopwatch.fromJson(_object(json['stopwatch'])),
+      timers: {
+        for (final MapEntry(:key, :value) in _object(json['timers']).entries)
+          timerNumber(key): TimedTimer.fromJson(_object(value)),
+      },
+      seenUncertainEpoch: _required(json, 'seenUncertainEpoch'),
+    );
+  }
 
   final TimedStopwatch stopwatch;
   final Map<int, TimedTimer> timers;
@@ -177,8 +181,10 @@ int? _int(Object? value) => switch (value) {
   _ => throw FormatException('not a whole, non-negative number: $value'),
 };
 
+int _required(Map<String, Object?> json, String key) =>
+    _int(json[key]) ?? (throw FormatException('missing $key'));
+
 Map<String, Object?> _object(Object? value) => switch (value) {
-  null => const {},
   final Map<String, Object?> object => object,
   _ => throw FormatException('not an object: $value'),
 };
