@@ -43,6 +43,16 @@ class TimeAxisTest {
     }
 
     @Test
+    fun `a checkpoint taken on a reset clock is not measured from`() {
+        val reset = last.copy(wall = 5)
+
+        val restored = TimeAxis.restore(reset, BASE, ClockReading(40_000, 2_000_000_000_000, 8), earliestWall = 1_000)
+
+        assertEquals(1_040_000, tAt(restored, 40_000))
+        assertEquals(true, restored.uncertain)
+    }
+
+    @Test
     fun `elapsed going back with the same boot count is an uncertain reboot`() {
         val restored = restore(elapsed = 40_000, wallGap = 100_000, bootCount = 7)
 

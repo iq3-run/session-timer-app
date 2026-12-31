@@ -34,7 +34,7 @@ object TimeAxis {
         forceUncertain: Boolean,
     ): Restored {
         val wallGap = now.wall - last.wall
-        val wallIsNonsense = now.wall < earliestWall
+        val wallIsNonsense = minOf(now.wall, last.wall) < earliestWall
         // The device has been up for `elapsed`, so at least that much has passed.
         val gap = if (wallIsNonsense) now.elapsed else maxOf(wallGap, now.elapsed)
         val contradiction = wallIsNonsense || wallGap < now.elapsed - TOLERANCE_MS
