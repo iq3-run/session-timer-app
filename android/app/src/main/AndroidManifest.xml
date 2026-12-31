@@ -15,9 +15,9 @@
          signed with this app's key can bind to that service. The add-on is installed
          after this app. -->
     <permission
-        android:name="com.iq3run.session_timer.permission.PANEL_DATA"
+        android:name="com.iq3run.session_timer.spike.permission.PANEL_DATA"
         android:protectionLevel="signature"/>
-    <uses-permission android:name="com.iq3run.session_timer.permission.PANEL_DATA"/>
+    <uses-permission android:name="com.iq3run.session_timer.spike.permission.PANEL_DATA"/>
     <application
         android:label="F0 spike"
         android:name="${applicationName}"
