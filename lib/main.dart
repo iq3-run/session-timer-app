@@ -5,6 +5,7 @@ import 'package:home_widget/home_widget.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/app.dart';
 import 'package:session_timer/core/clock/ntp_sync_controller.dart';
+import 'package:session_timer/core/licenses/android_licenses.dart';
 import 'package:session_timer/features/home_widget/home_widget_background_callback.dart';
 
 void main() {
@@ -12,6 +13,7 @@ void main() {
   // first line — but the unawaited NTP auto-sync below can hit a platform
   // channel (SharedPreferences) before runApp() executes, so init explicitly.
   WidgetsFlutterBinding.ensureInitialized();
+  registerAndroidLicenses();
   final container = ProviderContainer();
   unawaited(_autoSyncNtpAtStartup(container));
   unawaited(_registerHomeWidgetBackgroundCallback());
