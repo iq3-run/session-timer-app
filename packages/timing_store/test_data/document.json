@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "storeId": "sample",
+  "revision": 7,
+  "nextSeq": 4,
+  "clock": {
+    "base": 0,
+    "uncertainEpoch": 0,
+    "ckpt": { "t": 60000, "elapsed": 60000, "wall": 1798761600000, "bootCount": 3 }
+  },
+  "state": {
+    "stopwatch": { "accumulatedMs": 1000, "runningSinceT": 2000 },
+    "timers": { "1": { "mode": "linked", "deadlineT": 90000 } },
+    "seenUncertainEpoch": 0
+  },
+  "inbox": [
+    {
+      "version": 1,
+      "seq": 3,
+      "kind": "timer",
+      "target": "1",
+      "t": 50000,
+      "action": "addTime",
+      "args": { "ms": 30000 }
+    }
+  ]
+}

@@ -141,6 +141,15 @@ class DocumentStoreTest {
     }
 
     @Test
+    fun `reads the document sample shared with the Dart tests`() {
+        File("../test_data/document.json").copyTo(file)
+        now = ClockReading(elapsed = 70_000, wall = 1_798_761_610_000, bootCount = 3)
+
+        assertEquals(4, append())
+        assertEquals(2, document().getJSONArray("inbox").length())
+    }
+
+    @Test
     fun `a newer schema is not overwritten`() {
         file.writeText("""{"schema": 2}""")
 
