@@ -10,8 +10,7 @@ import 'package:session_timer/features/flash/flash_event.dart';
 import 'package:session_timer/features/flash/flash_points_controller.dart';
 import 'package:session_timer/features/notifications/notification_service.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
-import 'package:session_timer/features/timer/timer_controller.dart';
-import 'package:session_timer/features/timer/timer_state.dart';
+import 'package:session_timer/features/timing/timing_controller.dart';
 
 /// How close two flash instants have to be to fold into a single played
 /// flash rather than queueing separately (spec 3-5-1節).
@@ -39,25 +38,27 @@ class FlashQueueController extends Notifier<FlashQueueState> {
   final List<FlashEvent> _queue = [];
   FlashEvent? _active;
   CompletionTimeState? _lastCompletion;
-  TimerState? _lastTimer;
+  int? _lastDeadlineT;
 
   @override
   FlashQueueState build() {
     final now = ref.watch(nowProvider).value ?? DateTime.now();
     final completionAsync = ref.watch(completionTimeControllerProvider);
     final targetsAsync = ref.watch(timeTargetsControllerProvider);
-    final timerAsync = ref.watch(timerControllerProvider);
+    final timingAsync = ref.watch(timingControllerProvider);
     final flashPointsAsync = ref.watch(flashPointsControllerProvider);
     final completion = completionAsync.value;
     final targets = targetsAsync.value ?? const [];
-    final timer = timerAsync.value;
+    final timing = timingAsync.value;
+    final timer = timing?.timerAt(ref.read(correctedNowProvider)());
+    final deadlineT = timing?.state.timer(1).deadlineT;
     final flashPoints = flashPointsAsync.value ?? const [];
     final flashEnabledMinutes = [
       for (final p in flashPoints)
         if (p.flashEnabled) p.minutes,
     ];
 
-    _purgeFiredIdsForSourceChanges(completion, timer);
+    _purgeFiredIdsForSourceChanges(completion, deadlineT);
 
     // Sorted chronologically so that when several windows open in the same
     // build (e.g. resuming from a long background gap), each new event is
@@ -66,7 +67,7 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     final candidates = [
       ...completionFlashEvents(completion, flashEnabledMinutes),
       ...targetFlashEvents(targets),
-      ...timerFlashEvents(timer),
+      ...timerFlashEvents(timer, idEpochMs: deadlineT),
     ]..sort((a, b) => a.instant.compareTo(b.instant));
 
     // Only trust `candidates` as the full picture when every source
@@ -78,7 +79,7 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     final sourcesHealthy =
         completionAsync.hasValue &&
         targetsAsync.hasValue &&
-        timerAsync.hasValue &&
+        timingAsync.hasValue &&
         flashPointsAsync.hasValue;
     if (sourcesHealthy) _purgeQueuedEventsNoLongerCandidates(candidates);
 
@@ -100,12 +101,14 @@ class FlashQueueController extends Notifier<FlashQueueState> {
   /// that case too.
   void _purgeFiredIdsForSourceChanges(
     CompletionTimeState? completion,
-    TimerState? timer,
+    int? deadlineT,
   ) {
     _purgeStaleFiredIds('completion:', completion, _lastCompletion);
     _lastCompletion = completion;
-    _purgeStaleFiredIds('timer:', timer, _lastTimer);
-    _lastTimer = timer;
+    if (deadlineT != _lastDeadlineT) {
+      _firedIds.removeWhere((id) => id.startsWith('timer:'));
+    }
+    _lastDeadlineT = deadlineT;
   }
 
   /// Drops every fired id under [prefix] when [current] is a different

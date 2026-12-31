@@ -103,12 +103,16 @@ List<FlashEvent> targetFlashEvents(List<TimeTarget> targets) => [
 /// was (re)started is naturally excluded by the queue controller's window
 /// check — no special-casing needed here (spec 3-1節: "すでに過ぎているフラッ
 /// シュポイントは発火させない").
-List<FlashEvent> timerFlashEvents(TimerState? timer) {
+///
+/// [idEpochMs] identifies the countdown in the event ids. Pass it when the
+/// target was derived from another clock, and so may differ between calls.
+List<FlashEvent> timerFlashEvents(TimerState? timer, {int? idEpochMs}) {
   final target = timer?.targetTime;
   if (target == null) return const [];
   return [
     ..._exactPlusMinutesBefore(
       idPrefix: 'timer',
+      idEpochMs: idEpochMs,
       target: target,
       minutesBefore: timerFlashPointsMinutes,
       exactLabel: 'タイマー終了です',
@@ -116,6 +120,7 @@ List<FlashEvent> timerFlashEvents(TimerState? timer) {
     ),
     ..._secondsBefore(
       idPrefix: 'timer',
+      idEpochMs: idEpochMs,
       target: target,
       secondsBefore: timerFlashPointsSeconds,
       labelFor: (s) => 'タイマー残り$s秒',
@@ -133,8 +138,9 @@ List<FlashEvent> _secondsBefore({
   required DateTime target,
   required List<int> secondsBefore,
   required String Function(int seconds) labelFor,
+  int? idEpochMs,
 }) {
-  final targetEpochMs = target.millisecondsSinceEpoch;
+  final targetEpochMs = idEpochMs ?? target.millisecondsSinceEpoch;
   return [
     for (final s in secondsBefore)
       FlashEvent(
@@ -154,8 +160,9 @@ List<FlashEvent> _exactPlusMinutesBefore({
   required List<int> minutesBefore,
   required String exactLabel,
   required String Function(int minutes) labelFor,
+  int? idEpochMs,
 }) {
-  final targetEpochMs = target.millisecondsSinceEpoch;
+  final targetEpochMs = idEpochMs ?? target.millisecondsSinceEpoch;
   return [
     FlashEvent(
       id: '$idPrefix:$targetEpochMs:0',

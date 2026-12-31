@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:session_timer/core/clock/now_provider.dart';
+import 'package:session_timer/core/clock/ntp_sync_controller.dart';
 import 'package:session_timer/features/completion/completion_time_controller.dart';
 import 'package:session_timer/features/flash/flash_event.dart';
 import 'package:session_timer/features/flash/flash_points_controller.dart';
@@ -8,7 +9,7 @@ import 'package:session_timer/features/notifications/advance_notification_settin
 import 'package:session_timer/features/notifications/advance_notification_settings_controller.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
-import 'package:session_timer/features/timer/timer_controller.dart';
+import 'package:session_timer/features/timing/timing_controller.dart';
 
 /// The full set of instants that should get a scheduled device
 /// notification — the three sources `FlashQueueController` animates plus
@@ -25,21 +26,26 @@ import 'package:session_timer/features/timer/timer_controller.dart';
 final notificationCandidateEventsProvider = Provider<List<FlashEvent>?>((ref) {
   final completionAsync = ref.watch(completionTimeControllerProvider);
   final targetsAsync = ref.watch(timeTargetsControllerProvider);
-  final timerAsync = ref.watch(timerControllerProvider);
+  final timingAsync = ref.watch(timingControllerProvider);
+  // Watched so that the timer's instants follow a new offset.
+  ref.watch(ntpOffsetMsProvider);
   final flashPointsAsync = ref.watch(flashPointsControllerProvider);
   final scheduleAsync = ref.watch(sessionEventsProvider);
   final advanceAsync = ref.watch(advanceNotificationSettingsControllerProvider);
   if (!completionAsync.hasValue ||
       !targetsAsync.hasValue ||
-      !timerAsync.hasValue ||
       !flashPointsAsync.hasValue ||
+      _isPending(timingAsync) ||
       _isPending(scheduleAsync) ||
       _isPending(advanceAsync)) {
     return null;
   }
   final completion = completionAsync.value;
   final targets = targetsAsync.value ?? const [];
-  final timer = timerAsync.value;
+  final timing = timingAsync.value;
+  // The scheduler takes the offset off again, which leaves "device clock plus
+  // the time remaining".
+  final timer = timing?.timerAt(ref.read(correctedNowProvider)());
   final flashPoints = flashPointsAsync.value ?? const [];
   final notifyMinutes = [
     for (final p in flashPoints)
@@ -48,7 +54,7 @@ final notificationCandidateEventsProvider = Provider<List<FlashEvent>?>((ref) {
   return [
     ...completionFlashEvents(completion, notifyMinutes),
     ...targetFlashEvents(targets),
-    ...timerFlashEvents(timer),
+    ...timerFlashEvents(timer, idEpochMs: timing?.state.timer(1).deadlineT),
     ...advanceNotificationEvents(
       scheduleAsync.value ?? const [],
       advanceAsync.value ?? const AdvanceNotificationSettings(),
@@ -57,7 +63,7 @@ final notificationCandidateEventsProvider = Provider<List<FlashEvent>?>((ref) {
   ];
 });
 
-/// A failed load of the schedule or its settings only drops the advance
-/// notices; it must not hold back the unrelated flash notifications.
+/// A source that failed to load only drops its own notifications; it must not
+/// hold back the unrelated ones.
 bool _isPending(AsyncValue<Object?> source) =>
     !source.hasValue && !source.hasError;

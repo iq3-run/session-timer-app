@@ -10,9 +10,11 @@ import 'package:session_timer/features/analog_clock/analog_clock_panel.dart';
 import 'package:session_timer/features/analog_clock/analog_clock_settings.dart';
 import 'package:session_timer/features/analog_clock/dial_arcs.dart';
 import 'package:session_timer/features/completion/completion_time_controller.dart';
-import 'package:session_timer/features/stopwatch/stopwatch_controller.dart';
-import 'package:session_timer/features/timer/timer_controller.dart';
+import 'package:session_timer/features/stopwatch/stopwatch_state.dart';
+import 'package:session_timer/features/timer/timer_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/timing.dart';
 
 // The panel measures the timer and stopwatch against the device clock, so
 // this is the real time (the "corrected" clock is overridden to match it).
@@ -70,10 +72,9 @@ void main() {
   ) async {
     final target = _now.add(const Duration(seconds: 43));
     final painter = await _pump(tester, {
-      timerStateJsonKey: jsonEncode({
-        'targetEpochMs': target.millisecondsSinceEpoch,
-        'mode': 'normal',
-      }),
+      ...timingPrefs(
+        timer: TimerState(targetEpochMs: target.millisecondsSinceEpoch),
+      ),
     });
 
     expect(_sources(painter).toSet(), {DialSource.timer});
@@ -85,12 +86,13 @@ void main() {
 
   testWidgets('an overdue timer is not drawn', (tester) async {
     final painter = await _pump(tester, {
-      timerStateJsonKey: jsonEncode({
-        'targetEpochMs': _now
-            .subtract(const Duration(seconds: 5))
-            .millisecondsSinceEpoch,
-        'mode': 'normal',
-      }),
+      ...timingPrefs(
+        timer: TimerState(
+          targetEpochMs: _now
+              .subtract(const Duration(seconds: 5))
+              .millisecondsSinceEpoch,
+        ),
+      ),
     });
 
     expect(painter.arcs, isEmpty);
@@ -101,10 +103,11 @@ void main() {
   ) async {
     final since = _now.subtract(const Duration(seconds: 14));
     final painter = await _pump(tester, {
-      stopwatchStateJsonKey: jsonEncode({
-        'accumulatedMs': 0,
-        'runningSinceEpochMs': since.millisecondsSinceEpoch,
-      }),
+      ...timingPrefs(
+        stopwatch: StopwatchState(
+          runningSinceEpochMs: since.millisecondsSinceEpoch,
+        ),
+      ),
     });
 
     expect(_sources(painter).toSet(), {DialSource.stopwatch});
@@ -118,7 +121,7 @@ void main() {
 
   testWidgets('a paused stopwatch is not drawn', (tester) async {
     final painter = await _pump(tester, {
-      stopwatchStateJsonKey: jsonEncode({'accumulatedMs': 14000}),
+      ...timingPrefs(stopwatch: const StopwatchState(accumulatedMs: 14000)),
     });
 
     expect(painter.arcs, isEmpty);
@@ -129,12 +132,13 @@ void main() {
       completionTimeEpochMsKey: _now
           .add(const Duration(minutes: 30))
           .millisecondsSinceEpoch,
-      timerStateJsonKey: jsonEncode({
-        'targetEpochMs': _now
-            .add(const Duration(minutes: 5))
-            .millisecondsSinceEpoch,
-        'mode': 'normal',
-      }),
+      ...timingPrefs(
+        timer: TimerState(
+          targetEpochMs: _now
+              .add(const Duration(minutes: 5))
+              .millisecondsSinceEpoch,
+        ),
+      ),
     });
 
     final sources = _sources(painter);
@@ -167,16 +171,14 @@ void main() {
       completionTimeEpochMsKey: _now
           .add(const Duration(minutes: 30))
           .millisecondsSinceEpoch,
-      stopwatchStateJsonKey: jsonEncode({
-        'accumulatedMs': 0,
-        'runningSinceEpochMs': _now
-            .subtract(const Duration(seconds: 14))
-            .millisecondsSinceEpoch,
-      }),
-      timerStateJsonKey: jsonEncode({
-        'targetEpochMs': target.millisecondsSinceEpoch,
-        'mode': 'normal',
-      }),
+      ...timingPrefs(
+        stopwatch: StopwatchState(
+          runningSinceEpochMs: _now
+              .subtract(const Duration(seconds: 14))
+              .millisecondsSinceEpoch,
+        ),
+        timer: TimerState(targetEpochMs: target.millisecondsSinceEpoch),
+      ),
       analogClockJsonKey: jsonEncode(
         const AnalogClockSettings()
             .withStyle(

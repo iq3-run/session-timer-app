@@ -14,9 +14,11 @@ import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/schedule/session_schedule_book.dart';
 import 'package:session_timer/features/targets/time_target.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
-import 'package:session_timer/features/timer/timer_controller.dart';
 import 'package:session_timer/features/timer/timer_state.dart';
+import 'package:session_timer/features/timing/timing_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/timing.dart';
 
 class _FixedCompletionController extends CompletionTimeController {
   _FixedCompletionController(this._value);
@@ -47,13 +49,6 @@ class _FixedTargetsController extends TimeTargetsController {
   final List<TimeTarget> _value;
   @override
   Future<List<TimeTarget>> build() async => _value;
-}
-
-class _FixedTimerController extends TimerController {
-  _FixedTimerController(this._value);
-  final TimerState _value;
-  @override
-  Future<TimerState> build() async => _value;
 }
 
 class _FixedFlashPointsController extends FlashPointsController {
@@ -96,9 +91,7 @@ void main() {
           timeTargetsControllerProvider.overrideWith(
             () => _FixedTargetsController(targets),
           ),
-          timerControllerProvider.overrideWith(
-            () => _FixedTimerController(timer),
-          ),
+          ...fixedTiming(timer),
           flashPointsControllerProvider.overrideWith(
             () => _FixedFlashPointsController(
               _allEnabled(defaultCompletionFlashPointsMinutes),
@@ -109,7 +102,7 @@ void main() {
       addTearDown(container.dispose);
       await container.read(completionTimeControllerProvider.future);
       await container.read(timeTargetsControllerProvider.future);
-      await container.read(timerControllerProvider.future);
+      await container.read(timingControllerProvider.future);
       await container.read(flashPointsControllerProvider.future);
       await container.read(sessionEventControllerProvider.future);
       await container.read(
@@ -142,9 +135,7 @@ void main() {
         timeTargetsControllerProvider.overrideWith(
           () => _FixedTargetsController(const []),
         ),
-        timerControllerProvider.overrideWith(
-          () => _FixedTimerController(const TimerState()),
-        ),
+        ...fixedTiming(const TimerState()),
         flashPointsControllerProvider.overrideWith(
           () => _FixedFlashPointsController(
             _allEnabled(defaultCompletionFlashPointsMinutes),
@@ -155,7 +146,7 @@ void main() {
     addTearDown(container.dispose);
     await container.read(completionTimeControllerProvider.future);
     await container.read(timeTargetsControllerProvider.future);
-    await container.read(timerControllerProvider.future);
+    await container.read(timingControllerProvider.future);
     await container.read(flashPointsControllerProvider.future);
     await container.read(sessionEventControllerProvider.future);
     await container.read(advanceNotificationSettingsControllerProvider.future);
@@ -180,9 +171,7 @@ void main() {
           timeTargetsControllerProvider.overrideWith(
             () => _FixedTargetsController(const []),
           ),
-          timerControllerProvider.overrideWith(
-            () => _FixedTimerController(const TimerState()),
-          ),
+          ...fixedTiming(const TimerState()),
           flashPointsControllerProvider.overrideWith(
             () => _FixedFlashPointsController(const [
               FlashPointConfig(minutes: 10, flashEnabled: false),
@@ -195,7 +184,7 @@ void main() {
       addTearDown(container.dispose);
       await container.read(completionTimeControllerProvider.future);
       await container.read(timeTargetsControllerProvider.future);
-      await container.read(timerControllerProvider.future);
+      await container.read(timingControllerProvider.future);
       await container.read(flashPointsControllerProvider.future);
       await container.read(sessionEventControllerProvider.future);
       await container.read(
@@ -231,9 +220,7 @@ void main() {
                 ? _ThrowingTargetsController()
                 : _FixedTargetsController(const []),
           ),
-          timerControllerProvider.overrideWith(
-            () => _FixedTimerController(const TimerState()),
-          ),
+          ...fixedTiming(const TimerState()),
           flashPointsControllerProvider.overrideWith(
             () => _FixedFlashPointsController(
               _allEnabled(defaultCompletionFlashPointsMinutes),
@@ -251,7 +238,7 @@ void main() {
       final container = build(completion: gate)
         ..listen(notificationCandidateEventsProvider, (_, _) {});
       await container.read(timeTargetsControllerProvider.future);
-      await container.read(timerControllerProvider.future);
+      await container.read(timingControllerProvider.future);
       await container.read(flashPointsControllerProvider.future);
       await container.read(sessionEventControllerProvider.future);
       await container.read(
@@ -274,7 +261,7 @@ void main() {
         throwsA(isA<StateError>()),
       );
       await container.read(completionTimeControllerProvider.future);
-      await container.read(timerControllerProvider.future);
+      await container.read(timingControllerProvider.future);
       await container.read(flashPointsControllerProvider.future);
       await container.read(sessionEventControllerProvider.future);
       await container.read(
@@ -296,9 +283,7 @@ void main() {
           timeTargetsControllerProvider.overrideWith(
             () => _FixedTargetsController(const []),
           ),
-          timerControllerProvider.overrideWith(
-            () => _FixedTimerController(const TimerState()),
-          ),
+          ...fixedTiming(const TimerState()),
           flashPointsControllerProvider.overrideWith(
             () => _FixedFlashPointsController(const []),
           ),
@@ -316,7 +301,7 @@ void main() {
       );
       await container.read(completionTimeControllerProvider.future);
       await container.read(timeTargetsControllerProvider.future);
-      await container.read(timerControllerProvider.future);
+      await container.read(timingControllerProvider.future);
       await container.read(flashPointsControllerProvider.future);
       expect(container.read(notificationCandidateEventsProvider), isEmpty);
 
@@ -347,9 +332,7 @@ void main() {
           timeTargetsControllerProvider.overrideWith(
             () => _FixedTargetsController(const []),
           ),
-          timerControllerProvider.overrideWith(
-            () => _FixedTimerController(const TimerState()),
-          ),
+          ...fixedTiming(const TimerState()),
           flashPointsControllerProvider.overrideWith(
             () => _FixedFlashPointsController(const [
               FlashPointConfig(minutes: 3),
@@ -364,7 +347,7 @@ void main() {
       container.listen(notificationCandidateEventsProvider, (_, _) {});
       await container.read(completionTimeControllerProvider.future);
       await container.read(timeTargetsControllerProvider.future);
-      await container.read(timerControllerProvider.future);
+      await container.read(timingControllerProvider.future);
       await container.read(flashPointsControllerProvider.future);
       await container.read(
         advanceNotificationSettingsControllerProvider.future,

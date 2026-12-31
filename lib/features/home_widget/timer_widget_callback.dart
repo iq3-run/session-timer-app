@@ -2,8 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:session_timer/features/home_widget/home_widget_gateway.dart';
 import 'package:session_timer/features/home_widget/home_widget_sync_service.dart';
-import 'package:session_timer/features/stopwatch/stopwatch_controller.dart';
-import 'package:session_timer/features/timer/timer_controller.dart';
+import 'package:session_timer/features/timing/timing_controller.dart';
 
 /// Mirrors `timer_setup_sheet.dart`'s `_defaultSetupDuration` — the widget's
 /// "start" button can't open the mode/duration picker, so it always starts
@@ -29,7 +28,9 @@ Future<void> timerWidgetBackgroundCallback(Uri? uri) async {
 }
 
 Future<void> _applyAction(ProviderContainer container, Uri? uri) async {
-  final notifier = container.read(timerControllerProvider.notifier);
+  final notifier = container.read(timingControllerProvider.notifier);
+  // Whatever the URI says, pick up what is pending and load the state.
+  await notifier.refresh();
   // For "homewidget://timer/start", the action is the first *path* segment
   // ("start"), not `uri.host` (which is "timer" — the widget type, already
   // consumed by home_widget_background_callback.dart's dispatch).
@@ -44,26 +45,21 @@ Future<void> _applyAction(ProviderContainer container, Uri? uri) async {
     case 'add60':
       await notifier.addTime(const Duration(minutes: 1));
     case 'reset':
-      await notifier.reset();
+      await notifier.resetTimer();
   }
 }
 
 /// See `stopwatch_widget_callback.dart`'s equivalent for why the NTP offset
 /// is read back from the widget's own store rather than `ntpOffsetMsProvider`.
-///
-/// Also pushes the stopwatch's state: `quickStart` and a fresh (not
-/// currently running) `addTime` both auto-start the stopwatch if it isn't
-/// already running (see `TimerController._autoStartStopwatchIfNeeded`), so a
-/// timer-widget action can change the stopwatch widget too.
+/// The stopwatch is pushed too, as starting a timer starts it.
 Future<void> _pushUpdatedStateToWidget(ProviderContainer container) async {
-  final timerState = await container.read(timerControllerProvider.future);
-  final stopwatchState = await container.read(
-    stopwatchControllerProvider.future,
-  );
+  final view = container.read(timingControllerProvider).value;
+  if (view == null) return;
   final gateway = container.read(homeWidgetGatewayProvider);
   final rawOffsetMs = await gateway.getWidgetData(ntpOffsetMsKey);
   final ntpOffsetMs = int.tryParse(rawOffsetMs ?? '') ?? 0;
   final syncService = container.read(homeWidgetSyncServiceProvider);
-  await syncService.syncTimer(timerState, ntpOffsetMs);
-  await syncService.syncStopwatch(stopwatchState, ntpOffsetMs);
+  final now = DateTime.now();
+  await syncService.syncTimer(view.timerAt(now), ntpOffsetMs);
+  await syncService.syncStopwatch(view.stopwatchAt(now), ntpOffsetMs);
 }

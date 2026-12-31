@@ -19,22 +19,4 @@ class StopwatchState {
       milliseconds: accumulatedMs + clampToNonNegativeMs(rawRunningMs),
     );
   }
-
-  Map<String, dynamic> toJson() => {
-    'accumulatedMs': accumulatedMs,
-    if (runningSinceEpochMs != null) 'runningSinceEpochMs': runningSinceEpochMs,
-  };
-
-  static StopwatchState? tryFromJson(Map<String, dynamic> json) {
-    final accumulatedMs = json['accumulatedMs'];
-    if (accumulatedMs is! int || accumulatedMs < 0) return null;
-    final runningSinceEpochMs = json['runningSinceEpochMs'];
-    if (runningSinceEpochMs != null && runningSinceEpochMs is! int) {
-      return null;
-    }
-    return StopwatchState(
-      accumulatedMs: accumulatedMs,
-      runningSinceEpochMs: runningSinceEpochMs as int?,
-    );
-  }
 }

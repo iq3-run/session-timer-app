@@ -6,8 +6,7 @@ import 'package:session_timer/features/analog_clock/analog_clock_painter.dart';
 import 'package:session_timer/features/analog_clock/analog_clock_settings.dart';
 import 'package:session_timer/features/analog_clock/dial_arcs.dart';
 import 'package:session_timer/features/completion/completion_time_controller.dart';
-import 'package:session_timer/features/stopwatch/stopwatch_controller.dart';
-import 'package:session_timer/features/timer/timer_controller.dart';
+import 'package:session_timer/features/timing/timing_controller.dart';
 
 /// The analog clock: the time as hands over three rings (hours, minutes,
 /// seconds), with the time left until the completion time and the timer, and
@@ -30,8 +29,9 @@ class AnalogClockPanel extends ConsumerWidget {
         .watch(completionTimeControllerProvider)
         .value
         ?.targetTime;
-    final timer = ref.watch(timerControllerProvider).value;
-    final stopwatch = ref.watch(stopwatchControllerProvider).value;
+    final timing = ref.watch(timingControllerProvider).value;
+    final timer = timing?.timerAt(deviceNow);
+    final stopwatch = timing?.stopwatchAt(deviceNow);
 
     final arcs = <SourceArc>[
       if (completion != null)

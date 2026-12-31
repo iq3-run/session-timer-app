@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:session_timer/features/stopwatch/stopwatch_controller.dart';
 import 'package:session_timer/features/stopwatch/stopwatch_section.dart';
+import 'package:session_timer/features/timing/timing_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -10,7 +10,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final container = ProviderContainer();
     addTearDown(container.dispose);
-    await container.read(stopwatchControllerProvider.future);
+    await container.read(timingControllerProvider.future);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -36,8 +36,8 @@ void main() {
     await tester.tap(find.byKey(const Key('adjustConfirm')));
     await tester.pumpAndSettle();
 
-    final state = container.read(stopwatchControllerProvider).value!;
-    expect(state.accumulatedMs, 180000);
+    final state = container.read(timingControllerProvider).value!.state;
+    expect(state.stopwatch.accumulatedMs, 180000);
     expect(find.text('03:00.0'), findsOneWidget);
   });
 
@@ -49,7 +49,15 @@ void main() {
     await tester.tap(find.byKey(const Key('adjustCancel')));
     await tester.pumpAndSettle();
 
-    expect(container.read(stopwatchControllerProvider).value!.accumulatedMs, 0);
+    expect(
+      container
+          .read(timingControllerProvider)
+          .value!
+          .state
+          .stopwatch
+          .accumulatedMs,
+      0,
+    );
   });
 
   testWidgets('invalid input shows an error and keeps the dialog open', (
@@ -64,7 +72,15 @@ void main() {
 
     expect(find.byKey(const Key('adjustConfirm')), findsOneWidget);
     expect(find.textContaining('整数で入力'), findsOneWidget);
-    expect(container.read(stopwatchControllerProvider).value!.accumulatedMs, 0);
+    expect(
+      container
+          .read(timingControllerProvider)
+          .value!
+          .state
+          .stopwatch
+          .accumulatedMs,
+      0,
+    );
   });
 
   testWidgets('the dialog is prefilled with the current elapsed time', (
@@ -72,7 +88,7 @@ void main() {
   ) async {
     final container = await pump(tester);
     await container
-        .read(stopwatchControllerProvider.notifier)
+        .read(timingControllerProvider.notifier)
         .setElapsed(const Duration(minutes: 2, seconds: 30));
     await tester.pump();
     await openDialog(tester);
@@ -85,23 +101,31 @@ void main() {
     tester,
   ) async {
     final container = await pump(tester);
-    final notifier = container.read(stopwatchControllerProvider.notifier);
+    final notifier = container.read(timingControllerProvider.notifier);
     await notifier.setElapsed(const Duration(minutes: 2));
-    await notifier.toggle(); // paused at 2:00 -> running
-    await notifier.toggle(); // running -> paused again keeps 2:00+
-    await notifier.toggle(); // running
-    final before = container.read(stopwatchControllerProvider).value!;
+    await notifier.toggleStopwatch(); // paused at 2:00 -> running
+    await notifier.toggleStopwatch(); // running -> paused again keeps 2:00+
+    await notifier.toggleStopwatch(); // running
+    final before = container
+        .read(timingControllerProvider)
+        .value!
+        .state
+        .stopwatch;
     await tester.pump();
     await openDialog(tester);
 
     await tester.tap(find.byKey(const Key('adjustConfirm')));
     await tester.pumpAndSettle();
 
-    final after = container.read(stopwatchControllerProvider).value!;
-    expect(after.runningSinceEpochMs, before.runningSinceEpochMs);
+    final after = container
+        .read(timingControllerProvider)
+        .value!
+        .state
+        .stopwatch;
+    expect(after.runningSinceT, before.runningSinceT);
     expect(after.accumulatedMs, before.accumulatedMs);
     // Stop the ticker so the test can end cleanly.
-    await notifier.toggle();
+    await notifier.toggleStopwatch();
     await tester.pump();
   });
 
