@@ -301,6 +301,14 @@ void main() {
     expect(store.commits, 0);
   });
 
+  test('drops an operation whose reboot count is unreadable', () async {
+    await record(0, add30());
+    store.inbox.single['epoch'] = 0.5;
+
+    expect((await process()).timer(1).isSet, isFalse);
+    expect(store.inbox, isEmpty);
+  });
+
   test('rejects a fraction rather than cutting it off', () async {
     store.state = {
       'stopwatch': {'accumulatedMs': 1.5},

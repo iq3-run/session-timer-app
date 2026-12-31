@@ -98,10 +98,10 @@ class TimingProcessor {
 class _Pending {
   _Pending._(Map<String, Object?> document)
     : storeId = _as<String>(document['storeId']),
-      revision = _as<num>(document['revision']).toInt(),
-      epoch = _as<num>(
+      revision = _as<int>(document['revision']),
+      epoch = _as<int>(
         _as<Map<String, Object?>>(document['clock'])['uncertainEpoch'],
-      ).toInt(),
+      ),
       stored = TimingState.fromJson(
         _as<Map<String, Object?>>(document['state']),
       ),
@@ -110,7 +110,7 @@ class _Pending {
           _as<Map<String, Object?>>(record),
       ] {
     sequences = [
-      for (final record in inbox) _as<num>(record['seq']).toInt(),
+      for (final record in inbox) _as<int>(record['seq']),
     ];
   }
 
@@ -128,14 +128,7 @@ class _Pending {
   /// Returns [stored] itself when there is nothing to save. Items are marked
   /// when the fold passes the reboot, so each operation lands on its own side.
   TimingState apply() {
-    final applied = inbox.fold(stored, (state, record) {
-      final recordedIn = record['epoch'];
-      final marked = _markUncertain(
-        state,
-        recordedIn is num ? recordedIn.toInt() : epoch,
-      );
-      return _applyOrSkip(marked, record);
-    });
+    final applied = inbox.fold(stored, _applyOrSkip);
     final marked = _markUncertain(applied, epoch);
     // A skipped operation leaves the state alone but must still be removed.
     if (inbox.isNotEmpty && identical(marked, stored)) {
@@ -162,7 +155,8 @@ class _Pending {
     Map<String, Object?> record,
   ) {
     try {
-      return applyOperation(state, record);
+      final marked = _markUncertain(state, _as<int>(record['epoch']));
+      return applyOperation(marked, record);
     } on FormatException catch (error) {
       log('dropped operation ${record['seq']}: $error', name: 'timing');
       return state;
