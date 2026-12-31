@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -16,7 +17,17 @@ import 'package:timezone/timezone.dart' as tz;
 const _androidChannelId = 'flash_points_v2';
 const _androidChannelName = 'フラッシュポイント通知';
 const _androidChannelDescription = '完了時刻・指定時刻・タイマーのフラッシュポイントの通知';
+// Max so a flash-point notification appears as a heads-up popup instead of
+// only showing silently in the shade.
+const Importance _flashImportance = Importance.max;
+// Separate from the flash channel so it can be muted on its own.
+const _advanceChannelId = 'session_advance';
+const _advanceChannelName = '○日前の通知';
+const _advanceChannelDescription = 'セッションの○日前の通知';
 const _notificationTitle = 'セッションタイマー';
+
+/// iOS keeps only this many pending notifications.
+const _maxIosPendingNotifications = 64;
 
 final notificationServiceProvider = Provider<NotificationService>(
   (ref) => NotificationService(FlutterLocalNotificationsPlugin()),
@@ -68,6 +79,37 @@ class NotificationService {
         iOS: darwinSettings,
       ),
     );
+    await _createChannels();
+  }
+
+  // Android otherwise creates a channel only when its first notification is
+  // shown, so it could not be muted until then.
+  Future<void> _createChannels() async {
+    await _createChannel(
+      const AndroidNotificationChannel(
+        _androidChannelId,
+        _androidChannelName,
+        description: _androidChannelDescription,
+        importance: _flashImportance,
+      ),
+    );
+    await _createChannel(
+      const AndroidNotificationChannel(
+        _advanceChannelId,
+        _advanceChannelName,
+        description: _advanceChannelDescription,
+      ),
+    );
+  }
+
+  // A failure only delays the channel to its first notification, so it must
+  // not fail init and with it every notification.
+  Future<void> _createChannel(AndroidNotificationChannel channel) async {
+    try {
+      await _androidPlugin?.createNotificationChannel(channel);
+    } on Exception catch (e) {
+      debugPrint('Could not create channel ${channel.id}: $e');
+    }
   }
 
   Future<void> requestPermissions() async {
@@ -154,10 +196,7 @@ class NotificationService {
     // empty while loading or failing would drop the suppression of a flash
     // that is still playing.)
     _suppressed.removeWhere((_, instant) => !instant.isAfter(now));
-    final upcoming = events.where(
-      (event) =>
-          event.instant.isAfter(now) && !_suppressed.containsKey(event.id),
-    );
+    final upcoming = _soonestPending(events, now);
     final scheduleMode = await _scheduleMode();
     await Future.wait(
       upcoming.map(
@@ -169,11 +208,24 @@ class NotificationService {
             event.instant.subtract(offset),
             tz.local,
           ),
-          notificationDetails: _notificationDetails,
+          notificationDetails: _detailsFor(event.kind),
           androidScheduleMode: scheduleMode,
         ),
       ),
     );
+  }
+
+  /// The events still to notify. On iOS only the soonest ones that fit, so
+  /// that far-off notices cannot push out the imminent ones.
+  Iterable<FlashEvent> _soonestPending(List<FlashEvent> events, DateTime now) {
+    final pending = events.where(
+      (event) =>
+          event.instant.isAfter(now) && !_suppressed.containsKey(event.id),
+    );
+    if (defaultTargetPlatform != TargetPlatform.iOS) return pending;
+    final soonestFirst = pending.toList()
+      ..sort((a, b) => a.instant.compareTo(b.instant));
+    return soonestFirst.take(_maxIosPendingNotifications);
   }
 
   /// Exact scheduling requires the user to have granted `SCHEDULE_EXACT_ALARM`
@@ -190,14 +242,26 @@ class NotificationService {
         : AndroidScheduleMode.inexactAllowWhileIdle;
   }
 
-  static const _notificationDetails = NotificationDetails(
+  static NotificationDetails _detailsFor(FlashEventKind kind) => switch (kind) {
+    FlashEventKind.flash => _flashDetails,
+    FlashEventKind.advance => _advanceDetails,
+  };
+
+  // Default importance: a reminder days ahead needs no heads-up popup.
+  static const _advanceDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      _advanceChannelId,
+      _advanceChannelName,
+      channelDescription: _advanceChannelDescription,
+    ),
+  );
+
+  static const _flashDetails = NotificationDetails(
     android: AndroidNotificationDetails(
       _androidChannelId,
       _androidChannelName,
       channelDescription: _androidChannelDescription,
-      // Max importance so a flash-point notification appears as a
-      // heads-up popup instead of only showing silently in the shade.
-      importance: Importance.max,
+      importance: _flashImportance,
       priority: Priority.high,
     ),
   );
@@ -207,5 +271,5 @@ class NotificationService {
 const _int32SignMask = 0x7fffffff;
 
 /// Collisions between two [FlashEvent.id]s are astronomically unlikely
-/// given this app's event volume (well under a hundred at once) — accepted.
+/// given this app's event volume (a few hundred at most) — accepted.
 int _notificationId(String eventId) => eventId.hashCode & _int32SignMask;

@@ -4,6 +4,8 @@
 
 詳細な機能仕様は [docs/session-timer-spec.md](docs/session-timer-spec.md) を参照。UI設計の参考実装（HTMLプロトタイプ）は [docs/session-timer.html](docs/session-timer.html)。
 
+利用者向けの使い方（インストールと許可の手順を含む）は [docs/user-manual.md](docs/user-manual.md) を参照。
+
 ## 技術スタック
 
 - Flutter (Dart)
@@ -54,12 +56,15 @@ Play Storeへの配布に使う release ビルドは、専用の upload keystore
 4. `flutter build apk --release` / `flutter build appbundle --release` で
    署名済みビルドを生成できる
 
+LINE 未読アドオン（[addons/line-unread](addons/line-unread/README.md)）も同じ `key.properties` で署名する。
+鍵を変えるときは、アドオンも作り直す。
+
 Play App Signing を利用する前提のため、upload keyを紛失してもPlay Console側で
 リセット申請が可能（実際の配布用署名鍵はGoogle側で別管理される）。
 
 ## ディレクトリ構成
 
-機能ごとにIssue単位で段階的に構築する（`plans/`参照）。現時点で実装済みなのは`clock/`・`core/theme/`・`completion/`・`targets/`・`stopwatch/`・`timer/`・`flash/`・`notifications/`・`settings/`（フラッシュポイントの追加/削除・フラッシュ/通知トグル・NTP時刻同期）・`schedule/`（セッションスケジュール管理・A/B日程・週末間日数計算）・`session_plan/`（1日のセッションの流れの事前登録・完了時刻/指定時刻への自動反映）・`home_widget/`（Androidホーム画面ウィジェットへのデータ同期、Android向けのみ）。
+機能ごとにIssue単位で段階的に構築する（`plans/`参照）。現時点で実装済みなのは`clock/`・`core/theme/`・`completion/`・`targets/`・`stopwatch/`・`timer/`・`flash/`・`notifications/`・`settings/`（フラッシュポイントの追加/削除・フラッシュ/通知トグル・NTP時刻同期）・`schedule/`（セッションスケジュール管理・A/B日程・週末間日数計算・○日前の通知設定）・`session_plan/`（1日のセッションの流れの事前登録・完了時刻/指定時刻への自動反映）・`home_widget/`（Androidホーム画面ウィジェットへのデータ同期、Android向けのみ）。
 
 ```text
 lib/
@@ -73,7 +78,7 @@ lib/
     stopwatch/   # ストップウォッチ
     timer/       # 単独カウントダウンタイマー
     flash/       # フラッシュ演出・キューイング
-    notifications/ # フラッシュポイントの端末通知スケジューリング
+    notifications/ # フラッシュポイントと、セッションの○日前の端末通知スケジューリング（チャンネルは別）
     settings/    # 設定シート（フラッシュポイント・通知・NTP）
     schedule/    # セッションスケジュール管理（OR/WE/WD/CR/SS/CS・A/B日程・週末間日数計算）
     session_plan/ # 1日のセッションの流れの事前登録・完了時刻/指定時刻への自動反映

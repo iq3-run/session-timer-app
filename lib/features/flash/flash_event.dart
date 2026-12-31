@@ -38,6 +38,9 @@ const timerFlashPointsSeconds = [30, 15, 10];
 /// 指定時刻 15/10/5/3/2/1分前 pre-notify flash points.
 const targetFlashPointsMinutes = [15, 10, 5, 3, 2, 1];
 
+/// Which device notification channel an event is delivered on.
+enum FlashEventKind { flash, advance }
+
 /// A single scheduled flash. [instant] is the wall-clock moment the flash
 /// animation must *end* — see [flashAnimationDuration].
 class FlashEvent {
@@ -45,7 +48,10 @@ class FlashEvent {
     required this.id,
     required this.instant,
     required this.label,
+    this.kind = FlashEventKind.flash,
   });
+
+  final FlashEventKind kind;
 
   /// Composite key that embeds the source's current target epoch, so a
   /// changed target (timer reset, edited time target, new completion time)

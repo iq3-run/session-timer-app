@@ -4,9 +4,9 @@
 別の Android アプリです（issue 132）。本体とは別にインストールし、入れたときだけ、本体の
 「外部パネル」にその数が出る、という設計です。Android だけの機能なので、本体のコードから切り離してあります。
 
-**現状（段階 2）:** このアドオン側だけができています。本体の外部パネルは、まだありません
-（段階 3 以降。`plans/feat-external-panel.md`）。今できるのは、アドオン単体の動作確認（通知アクセスの許可と、
-画面の「接続の確認」）までです。
+本体側の「LINE 未読」パネルと組み合わせて使います。使う人向けの手順は
+[使い方マニュアル](../../docs/user-manual.md)にあります。アドオンの画面では、通知アクセスの許可と、
+「接続の確認」（連携用サービスの動作確認）ができます。
 
 試作（`addons/line-notification-probe/`）で確かめた方式をもとにしています。連携の仕様は
 `plans/feat-external-panel.md` を見てください。
@@ -17,7 +17,7 @@
 - 会話ごとに、通知が出てから消えるまでに**届いたメッセージの数**を数える。
   LINE は通知に未読数を持たせない（常に 0）ため、`line.message.id` の種類の数を数えている。
 - 通知が消えても、数は 0 に戻さない（読んだときも、相手が送信を取り消したときも、同じ通知の消え方をするため、区別できない）。0 に戻すのは、本体からの `MARK_READ`（パネルをタップして LINE を開いたとき、または長押しで「既読にする」）だけ。
-- 本体からの問い合わせに、数を答える。送信者と本文は、本体が頼んだとき（`includeBody`）だけ、最新の 1 件か、会話ごとに最新の 20 件までを答える（メモリ上だけ。`MARK_READ` で捨てる）。
+- 本体からの問い合わせに、数を答える。送信者と本文は、本体が頼んだとき（`includeBody`）だけ、最新の 1 件か、会話ごとに最新の 20 件までを答える（メモリ上だけ。`MARK_READ`、通知の読み取りの切断、アプリの終了で捨てる。通知が消えただけでは捨てない）。
 
 ## 保存・送信しない
 
@@ -44,12 +44,12 @@
 
 1. 本体（セッションタイマー）を先に入れる。**本体が権限を定義する**ので、本体より先に入れても、
    本体がそれを入れるまで、連携はできません。
-2. このアプリを入れる。debug 版は、CI の成果物 `line-unread-debug`（Actions の実行の
-   Artifacts）から取り出す。
+2. このアプリを入れる。実際に使うときは、下の「配布用（release）」の APK を使う。開発の確認に使う
+   debug 版は、CI の成果物 `line-unread-debug`（Actions の実行の Artifacts）から取り出す。
 3. このアプリを開き、「通知へのアクセス設定を開く」から、通知へのアクセスをオンにする。
 4. Android 13 以降で、オンにできないときは、アプリを開いたときの案内の手順で、
    「制限された設定」を許可する。
-5. 本体の外部パネルの設定で、見る会話を選ぶ。
+5. 本体に「LINE 未読」パネルを追加し、パネルの設定で見る会話を選ぶ。
 
 debug 版の本体とアドオンは、同じ公開の debug 鍵（`keystore/`）で署名されます。実際の LINE の
 メッセージを debug 版に扱わせないでください（`keystore/README.md` のリスクの説明）。
@@ -62,7 +62,46 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 ```
 
 `ANDROID_HOME`（または `local.properties` の `sdk.dir`）が要ります。本体のビルドには影響しません。
-CI は `.github/workflows/addon-line.yml` です。
+CI は `.github/workflows/addon-line.yml` です（debug のみ）。
+
+### 配布用（release）
+
+本体と同じ鍵で署名します。先に [本体の README の「リリース署名」](../../README.md#リリース署名android) の
+とおり `android/key.properties` を用意してから、次を実行します。
+
+```bash
+cd addons/line-unread
+gradle :app:assembleRelease
+```
+
+出力は `app/build/outputs/apk/release/app-release.apk` です。`android/key.properties` がないと、
+署名なしの `app-release-unsigned.apk` になり、端末に入れられません。
+
+つながるのは、同じ `key.properties` でビルドした本体の APK を直接配布する場合だけです。Play ストアから
+入れた本体は、Google 側の鍵（Play App Signing）で署名されるため、このアドオンとは接続できません。
+
+配布する前に、本体と署名が同じことを確かめます（`apksigner` は Android SDK の build-tools にあります）。
+2 つの `SHA-256 digest` が一致し、`Android Debug` でないことを見ます。
+
+```bash
+apksigner verify --print-certs <本体の APK>
+apksigner verify --print-certs <アドオンの APK>
+```
+
+Gradle の wrapper はこのフォルダにないので、`gradle` がない環境では、本体の wrapper を使えます
+（本体を一度ビルドすると生成されます）。リポジトリのルートで実行します。
+
+```bash
+android/gradlew -p addons/line-unread :app:assembleRelease
+```
+
+配布するときは、[使い方マニュアル](../../docs/user-manual.md)の記載に合わせて、次の名前に変えて渡します
+（パスはリポジトリのルートからです）。CI の成果物は debug ビルドなので、配布には使いません。
+
+| ビルドの出力 | 配布する名前 |
+| --- | --- |
+| `build/app/outputs/flutter-apk/app-release.apk`（本体） | `session-timer.apk` |
+| `addons/line-unread/app/build/outputs/apk/release/app-release.apk` | `session-timer-line-unread.apk` |
 
 ## 構成
 
