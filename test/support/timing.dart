@@ -50,10 +50,16 @@ class _FixedTimingController extends TimingController {
 
 /// A timer that does not change, read against a clock stopped at [now] so
 /// that its target comes out exactly as given.
-List<Override> fixedTiming(TimerState timer, {DateTime? now}) {
+///
+/// [correctedNow] stands for the NTP-corrected clock where a test moves it.
+List<Override> fixedTiming(
+  TimerState timer, {
+  DateTime? now,
+  DateTime Function()? correctedNow,
+}) {
   final at = now ?? DateTime.now();
   return [
-    correctedNowProvider.overrideWithValue(() => at),
+    correctedNowProvider.overrideWithValue(correctedNow ?? () => at),
     timingControllerProvider.overrideWith(
       () => _FixedTimingController(
         TimingView(

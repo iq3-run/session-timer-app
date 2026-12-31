@@ -198,6 +198,60 @@ void main() {
     });
   });
 
+  test('a queued timer flash follows a new NTP offset', () async {
+    final clock = StreamController<DateTime>.broadcast();
+    addTearDown(clock.close);
+    final target = DateTime(2099, 1, 1, 12);
+    final timerTarget = target.add(const Duration(seconds: 2));
+    var offset = Duration.zero;
+    final container = ProviderContainer(
+      overrides: [
+        appInForegroundProvider.overrideWithValue(() => false),
+        nowProvider.overrideWith((ref) => clock.stream),
+        completionTimeControllerProvider.overrideWith(
+          () => _FixedCompletionController(const CompletionTimeState()),
+        ),
+        timeTargetsControllerProvider.overrideWith(
+          () => _FixedTargetsController([
+            TimeTarget(id: 't1', epochMs: target.millisecondsSinceEpoch),
+          ]),
+        ),
+        ...fixedTiming(
+          TimerState(targetEpochMs: timerTarget.millisecondsSinceEpoch),
+          now: target,
+          correctedNow: () => target.add(offset),
+        ),
+        flashPointsControllerProvider.overrideWith(
+          () => _FixedFlashPointsController(const []),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(completionTimeControllerProvider.future);
+    await container.read(timeTargetsControllerProvider.future);
+    await container.read(timingControllerProvider.future);
+    await container.read(flashPointsControllerProvider.future);
+    container.listen(flashQueueControllerProvider, (_, _) {});
+    final openBoth = target.subtract(const Duration(milliseconds: 500));
+
+    await _tick(clock, openBoth);
+    // The queue is built with the old offset before it changes.
+    expect(
+      container.read(flashQueueControllerProvider).active?.id,
+      startsWith('target:'),
+    );
+    offset = const Duration(seconds: 10);
+    await _tick(clock, openBoth.add(const Duration(milliseconds: 1)));
+    // Reading rebuilds the queue with the tick before it is advanced.
+    container.read(flashQueueControllerProvider);
+    container.read(flashQueueControllerProvider.notifier).advance();
+
+    expect(
+      container.read(flashQueueControllerProvider).active?.instant,
+      timerTarget.add(const Duration(seconds: 10)),
+    );
+  });
+
   group('FlashQueueController.dropElapsed', () {
     final soon = DateTime(2099, 1, 1, 12);
     final later = soon.add(const Duration(milliseconds: 2700));

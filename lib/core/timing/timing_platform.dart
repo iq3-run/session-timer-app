@@ -19,6 +19,8 @@ final timingPlatformProvider = Provider<TimingPlatform>((ref) {
       elapsedMs: boottimeMillis,
     );
   }
+  // Not monotonic: here a change of the device clock still moves the stopwatch
+  // and the timer. Only Android is published.
   int wallMs() => DateTime.now().millisecondsSinceEpoch;
   return TimingPlatform(
     store: PreferencesTimingStore(wallMs),

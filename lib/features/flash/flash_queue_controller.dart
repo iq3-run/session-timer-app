@@ -83,6 +83,7 @@ class FlashQueueController extends Notifier<FlashQueueState> {
         (timingAsync.hasValue || timingAsync.hasError) &&
         flashPointsAsync.hasValue;
     if (sourcesHealthy) _purgeQueuedEventsNoLongerCandidates(candidates);
+    _refreshQueuedEvents(candidates);
 
     for (final event in candidates) {
       _admit(event, now);
@@ -130,6 +131,16 @@ class FlashQueueController extends Notifier<FlashQueueState> {
   void _purgeQueuedEventsNoLongerCandidates(List<FlashEvent> candidates) {
     final candidateIds = candidates.map((e) => e.id).toSet();
     _queue.removeWhere((e) => !candidateIds.contains(e.id));
+  }
+
+  /// A new NTP offset moves a timer's instants without changing their ids, so
+  /// what is still waiting takes the latest one.
+  void _refreshQueuedEvents(List<FlashEvent> candidates) {
+    final latest = {for (final event in candidates) event.id: event};
+    for (var i = 0; i < _queue.length; i++) {
+      _queue[i] = latest[_queue[i].id] ?? _queue[i];
+    }
+    _queue.sort((a, b) => a.instant.compareTo(b.instant));
   }
 
   void _promoteNextIfIdle() {
