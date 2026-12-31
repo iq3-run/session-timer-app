@@ -1,8 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meta/meta.dart';
-import 'package:ntp/ntp.dart';
+import 'package:ntp_dart/ntp_dart.dart';
 import 'package:session_timer/core/persistence/shared_preferences_provider.dart';
 
 const ntpServerHostKey = 'ntp_server_host';
@@ -34,54 +32,29 @@ class NtpSyncState {
   }
 }
 
-/// Fetches the device-vs-server offset in ms for [host]. Matches
-/// `NTP.getNtpOffset`'s signature so the default binding below is a
-/// direct tear-off; tests override this provider with a fake so they
-/// never open a real socket.
+/// Fetches the server-minus-device offset in ms for [host]; tests override
+/// this provider with a fake so they never open a real socket.
 typedef NtpOffsetFetcher = Future<int> Function(
   String host, {
   required Duration timeout,
 });
 
-/// Resolves a hostname to its addresses, injectable so tests can supply
-/// deterministic results instead of hitting real DNS. Matches
-/// `InternetAddress.lookup`'s signature (minus its optional `type` param,
-/// which callers here don't need to override) so the default binding below
-/// is a direct tear-off.
-typedef DnsLookup = Future<List<InternetAddress>> Function(String host);
+const _ntpPort = 123;
 
-Future<int> _fetchViaNtpPackage(
+/// [port] exists so a test can point this at a local fake server.
+@visibleForTesting
+Future<int> fetchNtpOffsetMs(
   String host, {
   required Duration timeout,
-  DnsLookup dnsLookup = InternetAddress.lookup,
+  int port = _ntpPort,
 }) async {
-  final resolvedHost = await preferIPv4Address(host, dnsLookup);
-  return NTP.getNtpOffset(lookUpAddress: resolvedHost, timeout: timeout);
-}
-
-/// Some networks have a broken/unreachable IPv6 route to an otherwise
-/// perfectly reachable NTP host — confirmed on a real device via `adb shell
-/// ping6` showing 100% loss to the default NTP host while plain IPv4 `ping`
-/// succeeded. `NTP.getNtpOffset` has no address-family preference of its
-/// own — it just uses whichever address `lookUpAddress` resolves to first —
-/// so resolve here first and pass a literal IPv4 address through when one
-/// is available, falling back to the lookup's first result (which may be
-/// IPv6, or the original hostname if the lookup returned nothing)
-/// otherwise.
-///
-/// Not private (just `@visibleForTesting`) so a test can exercise the
-/// IPv4-preference logic directly against a fake [DnsLookup], instead of
-/// only through [_fetchViaNtpPackage], which always hits the real NTP
-/// package's network call.
-@visibleForTesting
-Future<String> preferIPv4Address(String host, DnsLookup dnsLookup) async {
-  final addresses = await dnsLookup(host);
-  if (addresses.isEmpty) return host;
-  final ipv4Addresses = addresses.where(
-    (a) => a.type == InternetAddressType.IPv4,
+  final client = NtpClient(
+    server: host,
+    port: port,
+    timeout: timeout.inSeconds,
   );
-  return (ipv4Addresses.isNotEmpty ? ipv4Addresses.first : addresses.first)
-      .address;
+  final response = await client.query();
+  return response.offset.inMilliseconds;
 }
 
 /// Blank/whitespace-only input falls back to [defaultNtpServerHost]. Also
@@ -94,7 +67,7 @@ String normalizeNtpHost(String host) {
 }
 
 final ntpOffsetFetcherProvider = Provider<NtpOffsetFetcher>(
-  (ref) => _fetchViaNtpPackage,
+  (ref) => fetchNtpOffsetMs,
 );
 
 final ntpSyncControllerProvider =
@@ -166,11 +139,7 @@ class NtpSyncController extends AsyncNotifier<NtpSyncState> {
     }
   }
 
-  // `on Object`, not `on Exception` (unlike syncNow's own catch below) —
-  // the `ntp` package's own source completes some failures (unresolvable
-  // host, empty response) with a raw `String` via `Future.error(...)`,
-  // which doesn't implement `Exception` and would otherwise slip past a
-  // narrower catch uncaught.
+  // `on Object`: whatever the fetch throws, the state must not stay `syncing`.
   Future<NtpSyncState> _attemptSync(String host) async {
     try {
       final offsetMs = await ref.read(ntpOffsetFetcherProvider)(

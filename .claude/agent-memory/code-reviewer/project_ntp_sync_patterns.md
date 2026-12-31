@@ -171,4 +171,12 @@ reading them), which is a materially different mechanism for a future
 maintainer to know about if a similar release-only gap shows up for a
 different permission. Flag the wording, not the fix itself.
 
+**Issue #181 (2026-12-31 JST): `ntp` replaced by `ntp_dart` 1.6.1.** The
+`ntp`-specific notes above (`preferIPv4Address`, raw-`String` errors,
+unbounded DNS) are historical. Verified in package source: IPv4 tried
+first, DNS and exchange each bounded by the timeout (whole seconds only),
+typed `NtpException`s. `on Object` in `_attemptSync` stays intentional.
+Its IPv6 fallback does not trigger on a failed `send` (Dart returns 0), so
+don't count on it; this matches the old no-fallback behaviour.
+
 Related: [[project_stopwatch_pr_patterns]], [[project_flash_point_toggle_patterns]]

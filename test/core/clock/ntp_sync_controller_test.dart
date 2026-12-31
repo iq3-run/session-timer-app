@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ntp_dart/ntp_dart.dart';
 import 'package:session_timer/core/clock/ntp_sync_controller.dart';
 import 'package:session_timer/core/persistence/shared_preferences_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -147,8 +150,7 @@ void main() {
     });
 
     test(
-      'also falls back to failed for a raw String error (as the ntp '
-      'package itself throws on an unresolvable host or empty response)',
+      'also falls back to failed for a thrown value that is not an Exception',
       () async {
         SharedPreferences.setMockInitialValues({});
         final container = _buildContainer(
@@ -313,46 +315,79 @@ void main() {
     });
   });
 
-  group('preferIPv4Address', () {
-    test(
-      'prefers an IPv4 address when the lookup returns both families',
-      () async {
-        final resolved = await preferIPv4Address(
-          'example.com',
-          (host) async => [
-            InternetAddress('2001:db8::1', type: InternetAddressType.IPv6),
-            InternetAddress('203.0.113.1', type: InternetAddressType.IPv4),
-          ],
-        );
+  group('fetchNtpOffsetMs', () {
+    Future<int> fetchFrom(Duration serverAhead, {int stratum = 1}) async {
+      final server = await _startFakeServer(serverAhead, stratum: stratum);
+      addTearDown(server.close);
+      return fetchNtpOffsetMs(
+        InternetAddress.loopbackIPv4.address,
+        port: server.port,
+        timeout: const Duration(seconds: 2),
+      );
+    }
 
-        expect(resolved, '203.0.113.1');
-      },
-    );
+    test('is positive when the server is ahead of the device', () async {
+      expect(await fetchFrom(const Duration(seconds: 10)), closeTo(10000, 500));
+    });
 
-    test(
-      'falls back to the first result when only IPv6 was returned',
-      () async {
-        final resolved = await preferIPv4Address(
-          'example.com',
-          (host) async => [
-            InternetAddress('2001:db8::1', type: InternetAddressType.IPv6),
-          ],
-        );
+    test('is negative when the server is behind the device', () async {
+      expect(
+        await fetchFrom(const Duration(seconds: -10)),
+        closeTo(-10000, 500),
+      );
+    });
 
-        expect(resolved, '2001:db8::1');
-      },
-    );
+    test('rejects a reply that carries no usable time', () async {
+      await expectLater(
+        fetchFrom(Duration.zero, stratum: 16),
+        // A timeout would mean the fake never answered.
+        throwsA(allOf(isA<NtpException>(), isNot(isA<TimeoutException>()))),
+      );
+    });
+  });
+}
 
-    test(
-      'falls back to the original host when the lookup returns nothing',
-      () async {
-        final resolved = await preferIPv4Address(
-          'example.com',
-          (host) async => [],
-        );
-
-        expect(resolved, 'example.com');
-      },
+/// A loopback SNTP server whose clock is [ahead] of this device's.
+Future<RawDatagramSocket> _startFakeServer(
+  Duration ahead, {
+  required int stratum,
+}) async {
+  final socket = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
+  socket.listen((event) {
+    if (event != RawSocketEvent.read) return;
+    final request = socket.receive();
+    if (request == null) return;
+    socket.send(
+      _reply(request.data, DateTime.now().add(ahead), stratum),
+      request.address,
+      request.port,
     );
   });
+  return socket;
+}
+
+Uint8List _reply(Uint8List request, DateTime serverTime, int stratum) {
+  const serverModeVersion4 = 0x24;
+  final reply = Uint8List(48)
+    ..[0] = serverModeVersion4
+    ..[1] = stratum
+    ..setRange(24, 32, request, 40);
+  _writeServerTimestamps(reply, serverTime);
+  return reply;
+}
+
+/// Writes [time] as both the receive and the transmit timestamp.
+void _writeServerTimestamps(Uint8List reply, DateTime time) {
+  const ntpEpochOffsetSeconds = 2208988800;
+  final micros = time.microsecondsSinceEpoch;
+  final seconds = micros ~/ Duration.microsecondsPerSecond;
+  final fraction =
+      ((micros % Duration.microsecondsPerSecond) << 32) ~/
+      Duration.microsecondsPerSecond;
+  final data = ByteData.sublistView(reply);
+  for (final at in [32, 40]) {
+    data
+      ..setUint32(at, seconds + ntpEpochOffsetSeconds)
+      ..setUint32(at + 4, fraction);
+  }
 }
