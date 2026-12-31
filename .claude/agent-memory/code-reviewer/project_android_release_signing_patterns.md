@@ -45,3 +45,12 @@ APKs for reasons other than local testing.
 of Play Store rollout PRs (issue #76 plan file scopes out Play Console setup and
 paid-unlock as separate future issues) — expect more Gradle/CI config diffs in this
 feature area, where the same `.use{}` / unchecked-cast patterns could recur.
+
+## Add-on release signing (reviewed 2026-12-31 JST)
+
+`addons/line-unread` reads the main app's `android/key.properties` and leaves release
+unsigned without it (deliberately no debug fallback, unlike the main app — do not flag
+the asymmetry or the duplicated loading across the two independent Gradle builds).
+Traps for later docs/distribution changes: Play App Signing re-signs the main app, so an
+upload-key-signed add-on would not match a Play-installed main app; `gradlew -p` resolves
+against the cwd (the wrapper script does not change it).

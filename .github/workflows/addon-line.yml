@@ -41,6 +41,12 @@ jobs:
       - name: Unit tests and debug APK
         run: gradle :app:testDebugUnitTest :app:assembleDebug
 
+      # CI has no release key, so this must yield an unsigned APK (never a debug-signed one).
+      - name: Release APK without a key is unsigned
+        run: |
+          gradle :app:assembleRelease
+          test -f app/build/outputs/apk/release/app-release-unsigned.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: line-unread-debug
