@@ -137,7 +137,8 @@ TimingState _applyTimer(
   };
 }
 
-/// A linked timer counts from when the stopwatch effectively started.
+/// A linked timer counts from when the stopwatch effectively started, so it
+/// is only as certain as the stopwatch is.
 TimingState _startTimer(
   TimingState state,
   int number,
@@ -147,7 +148,11 @@ TimingState _startTimer(
 ) {
   final linked = mode == TimerMode.linked;
   final elapsed = linked ? state.stopwatch.elapsedMsAt(t) : 0;
-  final timer = TimedTimer(mode: mode, deadlineT: t + ms - elapsed);
+  final timer = TimedTimer(
+    mode: mode,
+    deadlineT: t + ms - elapsed,
+    uncertain: linked && state.stopwatch.uncertain,
+  );
   return _withStopwatchRunning(state.withTimer(number, timer), t);
 }
 

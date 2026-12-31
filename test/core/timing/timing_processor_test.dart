@@ -231,6 +231,19 @@ void main() {
     expect(reset.timer(1).uncertain, isFalse);
   });
 
+  test('a timer linked to an uncertain stopwatch is uncertain too', () async {
+    await record(0, start(TimerMode.linked));
+    await process();
+    store.uncertainEpoch = 1;
+    await record(1000, start(TimerMode.linked, number: 2));
+    await record(1000, start(TimerMode.normal, number: 3));
+
+    final state = await process();
+
+    expect(state.timer(2).uncertain, isTrue);
+    expect(state.timer(3).uncertain, isFalse);
+  });
+
   test('judges an operation recorded before the reboot by its side', () async {
     await record(0, start(TimerMode.normal));
     store.uncertainEpoch = 1;
