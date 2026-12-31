@@ -49,7 +49,8 @@ class DocumentStore(private val file: File, private val env: StoreEnvironment) {
         val seq = doc.getLong("nextSeq")
         inbox.put(
             JSONObject().put("version", OPERATION_VERSION).put("seq", seq).put("kind", kind)
-                .put("target", target).put("t", currentT(doc)).put("action", action).put("args", args),
+                .put("target", target).put("t", currentT(doc))
+                .put("epoch", doc.getJSONObject("clock").getInt("uncertainEpoch")).put("action", action).put("args", args),
         )
         saveContent(doc.put("nextSeq", seq + 1))
         return seq

@@ -173,8 +173,8 @@ int timerNumber(Object? name) {
 
 int? _int(Object? value) => switch (value) {
   null => null,
-  final num number => number.toInt(),
-  _ => throw FormatException('not a number: $value'),
+  final int number when number >= 0 => number,
+  _ => throw FormatException('not a whole, non-negative number: $value'),
 };
 
 Map<String, Object?> _object(Object? value) => switch (value) {

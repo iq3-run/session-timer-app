@@ -1,5 +1,6 @@
 import 'dart:developer';
 
+import 'package:flutter/services.dart';
 import 'package:session_timer/core/timing/timing_operations.dart';
 import 'package:session_timer/core/timing/timing_state.dart';
 import 'package:timing_store/timing_store.dart';
@@ -37,13 +38,18 @@ class TimingProcessor {
   final TimingStore _store;
 
   /// Records [operation], then processes whatever is pending. `accepted` is
-  /// false when too many operations were already waiting.
+  /// false when it was not recorded. A failure to record it is thrown; after
+  /// that nothing is, so that a caller never records the same one twice.
   Future<({bool accepted, TimingResult result})> send(
     TimingOperation operation,
   ) async {
+    final snapshot = await _store.snapshot();
+    if (snapshot is! StoreReady) {
+      return (accepted: false, result: TimingUnavailable(snapshot));
+    }
     final accepted = await _store.append(operation) != null;
     if (!accepted) log('timing store is full', name: 'timing');
-    return (accepted: accepted, result: await process());
+    return (accepted: accepted, result: await _processRecorded());
   }
 
   Future<TimingResult> process() async {
@@ -56,36 +62,89 @@ class TimingProcessor {
     return const TimingBusy();
   }
 
+  Future<TimingResult> _processRecorded() async {
+    try {
+      return await process();
+    } on PlatformException catch (error) {
+      log(
+        'processing failed, operations stay recorded: $error',
+        name: 'timing',
+      );
+      return const TimingBusy();
+    }
+  }
+
   /// Null when the commit was refused and the document must be read again.
   Future<TimingResult?> _processOnce(Map<String, Object?> document) async {
-    final TimingState stored;
-    final List<Map<String, Object?>> inbox;
-    final int epoch;
+    final _Pending pending;
     try {
-      stored = TimingState.fromJson(document['state']! as Map<String, Object?>);
-      inbox = (document['inbox']! as List).cast<Map<String, Object?>>();
-      final clock = document['clock']! as Map<String, Object?>;
-      epoch = (clock['uncertainEpoch']! as num).toInt();
+      pending = _Pending.read(document);
     } on FormatException catch (error) {
       return TimingUnavailable(StoreCorrupt(error.message));
     }
-    final marked = _markUncertain(stored, epoch);
-    if (inbox.isEmpty && identical(marked, stored)) {
-      return TimingApplied(stored);
-    }
-    final state = inbox.fold(marked, _applyOrSkip);
+    final state = pending.apply();
+    if (identical(state, pending.stored)) return TimingApplied(state);
     final committed = await _store.commit(
-      storeId: document['storeId']! as String,
-      revision: (document['revision']! as num).toInt(),
+      storeId: pending.storeId,
+      revision: pending.revision,
       state: state.toJson(),
-      processed: [for (final record in inbox) (record['seq']! as num).toInt()],
+      processed: pending.sequences,
     );
     return committed ? TimingApplied(state) : null;
   }
+}
 
-  /// Done before applying, so that items started after the reboot are not
-  /// marked.
-  TimingState _markUncertain(TimingState state, int epoch) {
+/// A document as read, before its operations are applied.
+class _Pending {
+  _Pending._(Map<String, Object?> document)
+    : storeId = _as<String>(document['storeId']),
+      revision = _as<num>(document['revision']).toInt(),
+      epoch = _as<num>(
+        _as<Map<String, Object?>>(document['clock'])['uncertainEpoch'],
+      ).toInt(),
+      stored = TimingState.fromJson(
+        _as<Map<String, Object?>>(document['state']),
+      ),
+      inbox = [
+        for (final record in _as<List<Object?>>(document['inbox']))
+          _as<Map<String, Object?>>(record),
+      ] {
+    sequences = [
+      for (final record in inbox) _as<num>(record['seq']).toInt(),
+    ];
+  }
+
+  /// Throws [FormatException] for a document of an unexpected shape.
+  factory _Pending.read(Map<String, Object?> document) => _Pending._(document);
+
+  final String storeId;
+  final int revision;
+  final int epoch;
+  final TimingState stored;
+  final List<Map<String, Object?>> inbox;
+
+  late final List<int> sequences;
+
+  /// Returns [stored] itself when there is nothing to save. Items are marked
+  /// when the fold passes the reboot, so each operation lands on its own side.
+  TimingState apply() {
+    final applied = inbox.fold(stored, (state, record) {
+      final recordedIn = record['epoch'];
+      final marked = _markUncertain(
+        state,
+        recordedIn is num ? recordedIn.toInt() : epoch,
+      );
+      return _applyOrSkip(marked, record);
+    });
+    final marked = _markUncertain(applied, epoch);
+    // A skipped operation leaves the state alone but must still be removed.
+    if (inbox.isNotEmpty && identical(marked, stored)) {
+      return marked.copyWith();
+    }
+    return marked;
+  }
+
+  static TimingState _markUncertain(TimingState state, int epoch) {
     if (epoch <= state.seenUncertainEpoch) return state;
     return state.copyWith(
       seenUncertainEpoch: epoch,
@@ -98,7 +157,10 @@ class TimingProcessor {
   }
 
   /// One unreadable operation is dropped rather than blocking the others.
-  TimingState _applyOrSkip(TimingState state, Map<String, Object?> record) {
+  static TimingState _applyOrSkip(
+    TimingState state,
+    Map<String, Object?> record,
+  ) {
     try {
       return applyOperation(state, record);
     } on FormatException catch (error) {
@@ -106,4 +168,7 @@ class TimingProcessor {
       return state;
     }
   }
+
+  static T _as<T>(Object? value) =>
+      value is T ? value : throw FormatException('expected $T, found: $value');
 }

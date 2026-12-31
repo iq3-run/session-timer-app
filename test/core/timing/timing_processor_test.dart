@@ -138,7 +138,7 @@ void main() {
       (set.accumulatedMs, set.lapStartMs, set.isRunning),
       (
         90000,
-        null,
+        75000,
         false,
       ),
     );
@@ -227,6 +227,86 @@ void main() {
     final reset = await process();
     expect(reset.stopwatch.uncertain, isFalse);
     expect(reset.timer(1).uncertain, isFalse);
+  });
+
+  test('judges an operation recorded before the reboot by its side', () async {
+    await record(0, start(TimerMode.normal));
+    store.uncertainEpoch = 1;
+
+    final state = await process();
+
+    expect(state.timer(1).uncertain, isTrue);
+    expect(state.stopwatch.uncertain, isTrue);
+  });
+
+  test('a pause recorded before the reboot stays exact', () async {
+    await record(0, stopwatchOperation(StopwatchAction.start));
+    await process();
+    await record(5000, stopwatchOperation(StopwatchAction.pause));
+    store.uncertainEpoch = 1;
+
+    expect((await process()).stopwatch.uncertain, isFalse);
+  });
+
+  test('the deadline itself counts as run out', () async {
+    await record(0, add30());
+    await record(30000, add30());
+
+    expect((await process()).timer(1).deadlineT, 60000);
+  });
+
+  test('quick start replaces a running timer and keeps its mode', () async {
+    await record(0, start(TimerMode.linked));
+    await record(
+      1000,
+      timerOperation(TimerAction.quickStart, duration: _halfMinute),
+    );
+
+    final timer = (await process()).timer(1);
+
+    expect((timer.deadlineT, timer.mode), (31000, TimerMode.linked));
+  });
+
+  test('send records and applies', () async {
+    final sent = await processor.send(add30());
+
+    expect(sent.accepted, isTrue);
+    expect((sent.result as TimingApplied).state.timer(1).deadlineT, 30000);
+  });
+
+  test('send still processes the backlog when the store is full', () async {
+    await record(0, add30());
+    store.full = true;
+
+    final sent = await processor.send(add30());
+
+    expect(sent.accepted, isFalse);
+    expect(store.inbox, isEmpty);
+  });
+
+  test('send reports a store that cannot be used', () async {
+    store.unavailable = const StoreCorrupt('bad');
+
+    final sent = await processor.send(add30());
+
+    expect(sent.accepted, isFalse);
+    expect(sent.result, isA<TimingUnavailable>());
+  });
+
+  test('a value of the wrong type makes the store unusable', () async {
+    await record(0, add30());
+    store.inbox.single['seq'] = 'one';
+
+    expect(await processor.process(), isA<TimingUnavailable>());
+    expect(store.commits, 0);
+  });
+
+  test('rejects a fraction rather than cutting it off', () async {
+    store.state = {
+      'stopwatch': {'accumulatedMs': 1.5},
+    };
+
+    expect(await processor.process(), isA<TimingUnavailable>());
   });
 
   test('reads the document sample shared with the Kotlin tests', () async {

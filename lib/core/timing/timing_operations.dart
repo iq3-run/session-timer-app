@@ -1,10 +1,12 @@
 import 'package:session_timer/core/timing/timing_state.dart';
+import 'package:session_timer/features/stopwatch/stopwatch_state.dart';
 import 'package:session_timer/features/timer/timer_state.dart';
 import 'package:timing_store/timing_store.dart';
 
 const _stopwatchKind = 'stopwatch';
 const _stopwatchTarget = 'main';
 const _timerKind = 'timer';
+const _operationVersion = 1;
 
 enum StopwatchAction { start, pause, reset, restart, lap, setElapsed }
 
@@ -33,6 +35,9 @@ TimingOperation timerOperation(
 /// Applies one recorded operation, judged at the `t` it was recorded at, not at
 /// the time of processing. Throws [FormatException] for one it cannot read.
 TimingState applyOperation(TimingState state, Map<String, Object?> record) {
+  if (record['version'] != _operationVersion) {
+    throw FormatException('unknown operation version: ${record['version']}');
+  }
   final t = _number(record, 't');
   final args = record['args'];
   if (args is! Map<String, Object?>) throw const FormatException('no args');
@@ -93,10 +98,15 @@ TimingState _restart(TimingState state, int t) => state.copyWith(
 );
 
 TimedStopwatch _withElapsed(TimedStopwatch stopwatch, int ms, int t) {
-  final elapsed = ms < 0 ? 0 : ms;
-  return stopwatch.isRunning
-      ? TimedStopwatch(accumulatedMs: elapsed, runningSinceT: t)
-      : TimedStopwatch(accumulatedMs: elapsed);
+  final elapsed = clampToNonNegativeMs(ms);
+  // The current lap keeps its length.
+  final lap = stopwatch.lapStartMs;
+  final shift = elapsed - stopwatch.elapsedMsAt(t);
+  return TimedStopwatch(
+    accumulatedMs: elapsed,
+    runningSinceT: stopwatch.isRunning ? t : null,
+    lapStartMs: lap == null ? null : clampToNonNegativeMs(lap + shift),
+  );
 }
 
 TimingState _applyTimer(
@@ -137,11 +147,7 @@ TimingState _startTimer(
 ) {
   final linked = mode == TimerMode.linked;
   final elapsed = linked ? state.stopwatch.elapsedMsAt(t) : 0;
-  final timer = TimedTimer(
-    mode: mode,
-    deadlineT: t + ms - elapsed,
-    uncertain: linked && state.stopwatch.uncertain,
-  );
+  final timer = TimedTimer(mode: mode, deadlineT: t + ms - elapsed);
   return _withStopwatchRunning(state.withTimer(number, timer), t);
 }
 
@@ -176,8 +182,8 @@ TimingState _withStopwatchRunning(TimingState state, int t) =>
     state.copyWith(stopwatch: state.stopwatch.startedAt(t));
 
 int _number(Map<String, Object?> source, String key) => switch (source[key]) {
-  final num value => value.toInt(),
-  final value => throw FormatException('$key is not a number: $value'),
+  final int value => value,
+  final value => throw FormatException('$key is not a whole number: $value'),
 };
 
 T _named<T extends Enum>(List<T> values, String name) => values.firstWhere(

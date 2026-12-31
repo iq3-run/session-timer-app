@@ -233,10 +233,10 @@ NTP 時計（別の記録。UI だけが読み書き）-> 時刻表示と通知�
 { schema, storeId, revision, nextSeq,
   clock: { base, ckpt: { T, elapsed, wall, bootCount } },
   state: { タイマーとストップウォッチの状態。タイマー最大3本と区間を持つ（3.2） },
-  inbox: [ { version, seq, kind, 対象の実体, T, action, args } ] }
+  inbox: [ { version, seq, kind, 対象の実体, T, epoch, action, args } ] }
 ```
 
-- `clock`には`uncertainEpoch`（不確かな復元の回数）を持つ。Dart側は、これが増えたら動作中の項目に印を付ける。
+- `clock`には`uncertainEpoch`（不確かな復元の回数）を持つ。Dart側は、これが増えたら動作中の項目に印を付ける。各操作にも記録時の回数（`epoch`）を持たせ、再起動の前後どちらの操作かを区別する。
 - ストップウォッチは`accumulatedMs`と`runningSinceT`、タイマーは`mode`と`deadlineT`を持つ。それぞれ`uncertain`（不確か）の印を持つ。
 - UIとウィジェットの操作は、すべて「記録（append）、適用、確定（commit）」の順に通す。
 - `append`は、ロックの中で`seq`を採番し、時刻`T`を付けて保存する。

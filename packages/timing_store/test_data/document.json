@@ -20,6 +20,7 @@
       "kind": "timer",
       "target": "1",
       "t": 50000,
+      "epoch": 0,
       "action": "addTime",
       "args": { "ms": 30000 }
     }

@@ -14,6 +14,7 @@ class FakeTimingStore implements TimingStore {
   StoreSnapshot? unavailable;
   Map<String, Object?> state = {};
   final inbox = <Map<String, Object?>>[];
+  bool full = false;
   var _nextSeq = 1;
 
   @override
@@ -31,10 +32,14 @@ class FakeTimingStore implements TimingStore {
 
   @override
   Future<int?> append(TimingOperation operation) async {
+    if (unavailable != null) throw StateError('unavailable');
+    if (full) return null;
     final seq = _nextSeq++;
     inbox.add(
       _copy({
+        'version': 1,
         'seq': seq,
+        'epoch': uncertainEpoch,
         'kind': operation.kind,
         'target': operation.target,
         'action': operation.action,

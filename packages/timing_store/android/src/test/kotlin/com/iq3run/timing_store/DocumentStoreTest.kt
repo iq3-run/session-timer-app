@@ -179,6 +179,12 @@ class DocumentStoreTest {
         now = ClockReading(elapsed = 500, wall = 0, bootCount = 2)
 
         assertEquals(1, document().getJSONObject("clock").getInt("uncertainEpoch"))
+
+        append()
+
+        val inbox = document().getJSONArray("inbox")
+        assertEquals(0, inbox.getJSONObject(0).getInt("epoch"))
+        assertEquals(1, inbox.getJSONObject(1).getInt("epoch"))
     }
 
     @Test
