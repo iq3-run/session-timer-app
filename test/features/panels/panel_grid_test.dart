@@ -69,7 +69,7 @@ Future<void> _pump(
             width: size.width,
             height: size.height,
             child: PanelGrid(
-              panelBuilder: builder ?? (kind) => Text(kind.id),
+              panelBuilder: builder ?? (p) => Text(p.kind.id),
             ),
           ),
         ),
@@ -141,7 +141,7 @@ void main() {
     await _pump(
       tester,
       const Size(400, 800),
-      builder: (kind) => SizedBox(key: ValueKey(kind), height: 900),
+      builder: (p) => SizedBox(key: ValueKey(p.kind), height: 900),
     );
 
     // The timer cell is 200 × 400; a 350 × 900 panel shrinks by 400/900 so
@@ -174,7 +174,7 @@ void main() {
           ),
         ],
       ),
-      builder: (kind) => SizedBox(key: ValueKey(kind), height: 900),
+      builder: (p) => SizedBox(key: ValueKey(p.kind), height: 900),
     );
 
     // The cell is 400 × 200. Scaled to its width (400/350) the 900-high list
@@ -209,7 +209,7 @@ void main() {
       ProviderScope(
         child: MaterialApp(
           home: Scaffold(
-            body: PanelGrid(panelBuilder: (kind) => Text(kind.id)),
+            body: PanelGrid(panelBuilder: (p) => Text(p.kind.id)),
           ),
         ),
       ),

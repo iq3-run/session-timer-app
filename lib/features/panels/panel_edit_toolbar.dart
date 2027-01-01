@@ -9,6 +9,7 @@ import 'package:session_timer/features/panels/panel_kind.dart';
 import 'package:session_timer/features/panels/panel_layout.dart';
 import 'package:session_timer/features/panels/panel_layout_editing.dart';
 import 'package:session_timer/features/panels/panel_layouts_controller.dart';
+import 'package:session_timer/features/panels/panel_timers.dart';
 
 /// The header button that starts editing the layout.
 class PanelEditButton extends ConsumerWidget {
@@ -106,13 +107,9 @@ class PanelEditToolbar extends ConsumerWidget {
             children: [
               for (final kind in PanelKind.values)
                 if (kind.isAvailableHere)
-                  ListTile(
-                    key: Key('panelAddOption_${kind.id}'),
-                    title: Text(
-                      kind.label,
-                      style: const TextStyle(color: SessionTimerColors.white),
-                    ),
-                    onTap: () => Navigator.of(context).pop(kind),
+                  _AddOption(
+                    kind: kind,
+                    enabled: layout.nextNumber(kind) != null,
                   ),
             ],
           ),
@@ -164,8 +161,34 @@ class PanelEditToolbar extends ConsumerWidget {
         analog ? defaultLandscapeAnalogLayout : defaultLandscapeLayout,
     };
     await ref
-        .read(panelLayoutsControllerProvider.notifier)
-        .setLayout(orientation, preset);
+        .read(panelTimersProvider)
+        .replaceLayout(context, orientation, preset);
+  }
+}
+
+class _AddOption extends StatelessWidget {
+  const _AddOption({required this.kind, required this.enabled});
+
+  final PanelKind kind;
+
+  /// False when the layout already holds as many as it can.
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = enabled ? SessionTimerColors.white : SessionTimerColors.muted;
+    return ListTile(
+      key: Key('panelAddOption_${kind.id}'),
+      enabled: enabled,
+      title: Text(kind.label, style: TextStyle(color: color)),
+      subtitle: enabled
+          ? null
+          : Text(
+              '置けるのは${kind.maxNumber}枚までです',
+              style: TextStyle(color: color, fontSize: 12),
+            ),
+      onTap: () => Navigator.of(context).pop(kind),
+    );
   }
 }
 

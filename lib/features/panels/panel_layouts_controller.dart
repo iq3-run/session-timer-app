@@ -20,6 +20,29 @@ final panelLayoutsControllerProvider =
       PanelLayoutsController.new,
     );
 
+/// Reads the decoded JSON stored under [panelLayoutsJsonKey] (or carried by a
+/// settings export); whatever is missing or unusable becomes the default.
+PanelLayouts panelLayoutsFromJson(Object? decoded) {
+  if (decoded is! Map<String, dynamic>) return defaultPanelLayouts;
+  // A newer format than this version understands: don't half-read it.
+  final version = decoded['version'];
+  final isCurrent = version == null || version == panelLayoutsVersion;
+  if (!isCurrent && version != 1) return defaultPanelLayouts;
+  var landscape = _read(decoded['landscape']);
+  if (landscape != null && !isCurrent) {
+    // Version 1 had half as many landscape cells across: widen it so every
+    // panel keeps the place and size it had.
+    landscape = landscape.withDoubledColumns();
+  }
+  return PanelLayouts(
+    portrait: _read(decoded['portrait']) ?? defaultPortraitLayout,
+    landscape: landscape ?? defaultLandscapeLayout,
+  );
+}
+
+PanelLayout? _read(Object? json) =>
+    json is Map<String, dynamic> ? PanelLayout.tryFromJson(json) : null;
+
 /// The persisted portrait and landscape panel layouts. Each orientation
 /// that is missing or unusable in storage gets its default.
 class PanelLayoutsController extends MutationQueueNotifier<PanelLayouts> {
@@ -43,25 +66,8 @@ class PanelLayoutsController extends MutationQueueNotifier<PanelLayouts> {
     } on FormatException {
       return defaultPanelLayouts;
     }
-    if (decoded is! Map<String, dynamic>) return defaultPanelLayouts;
-    // A newer format than this version understands: don't half-read it.
-    final version = decoded['version'];
-    final isCurrent = version == null || version == panelLayoutsVersion;
-    if (!isCurrent && version != 1) return defaultPanelLayouts;
-    var landscape = _read(decoded['landscape']);
-    if (landscape != null && !isCurrent) {
-      // Version 1 had half as many landscape cells across: widen it so every
-      // panel keeps the place and size it had.
-      landscape = landscape.withDoubledColumns();
-    }
-    return PanelLayouts(
-      portrait: _read(decoded['portrait']) ?? defaultPortraitLayout,
-      landscape: landscape ?? defaultLandscapeLayout,
-    );
+    return panelLayoutsFromJson(decoded);
   }
-
-  PanelLayout? _read(Object? json) =>
-      json is Map<String, dynamic> ? PanelLayout.tryFromJson(json) : null;
 
   /// Replaces one orientation's layout. A layout that is not valid (see
   /// `PanelLayout.tryFromJson`) is ignored, so a buggy editor can't save a

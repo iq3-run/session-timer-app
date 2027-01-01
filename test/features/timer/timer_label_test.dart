@@ -7,15 +7,15 @@ void main() {
     final now = DateTime(2026, 8, 8, 20);
 
     test('returns the plain label when unset', () {
-      expect(timerLabel(null, now), 'タイマー');
-      expect(timerLabel(const TimerState(), now), 'タイマー');
+      expect(timerLabel('タイマー2', null, now), 'タイマー2');
+      expect(timerLabel('タイマー2', const TimerState(), now), 'タイマー2');
     });
 
     test('appends the end time while running (normal mode)', () {
       final target = now.add(const Duration(hours: 1, minutes: 45));
       final state = TimerState(targetEpochMs: target.millisecondsSinceEpoch);
 
-      expect(timerLabel(state, now), 'タイマー(21:45まで)');
+      expect(timerLabel('タイマー2', state, now), 'タイマー2(21:45まで)');
     });
 
     test('uses the linked-mode label while running (linked mode)', () {
@@ -25,14 +25,14 @@ void main() {
         mode: TimerMode.linked,
       );
 
-      expect(timerLabel(state, now), '連動タイマー(21:45まで)');
+      expect(timerLabel('タイマー2', state, now), 'タイマー2・連動(21:45まで)');
     });
 
     test('inserts （超過） before the end time once overdue', () {
       final target = now.subtract(const Duration(minutes: 5));
       final state = TimerState(targetEpochMs: target.millisecondsSinceEpoch);
 
-      expect(timerLabel(state, now), 'タイマー（超過）(19:55まで)');
+      expect(timerLabel('タイマー2', state, now), 'タイマー2（超過）(19:55まで)');
     });
 
     test('inserts （超過） for linked mode too', () {
@@ -42,7 +42,7 @@ void main() {
         mode: TimerMode.linked,
       );
 
-      expect(timerLabel(state, now), '連動タイマー（超過）(19:55まで)');
+      expect(timerLabel('タイマー2', state, now), 'タイマー2・連動（超過）(19:55まで)');
     });
   });
 }

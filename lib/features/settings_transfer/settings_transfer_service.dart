@@ -9,10 +9,12 @@ import 'package:session_timer/features/flash/flash_points_controller.dart';
 import 'package:session_timer/features/keep_screen_on/keep_screen_on_controller.dart';
 import 'package:session_timer/features/minutes_later/minutes_later_controller.dart';
 import 'package:session_timer/features/panels/panel_layouts_controller.dart';
+import 'package:session_timer/features/panels/panel_timers.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/session_plan/session_plan_controller.dart';
 import 'package:session_timer/features/settings_transfer/settings_bundle.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
+import 'package:session_timer/features/timer/timer_names_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// How an import ended. [failed] lists what could not be written; when it is
@@ -59,6 +61,7 @@ class SettingsTransferService {
   /// Replaces what is stored for each of [groups] that [bundle] holds, then
   /// has the affected controllers read it back. A value the bundle doesn't
   /// have is cleared, so the device ends up exactly as the bundle describes.
+  /// A running timer that is left without a panel is stopped.
   Future<ImportResult> apply(
     SettingsBundle bundle, {
     required Set<TransferGroup> groups,
@@ -78,7 +81,7 @@ class SettingsTransferService {
     // mutation already running finishes first, so it can't persist over the
     // imported value afterwards; one queued meanwhile waits, and by then the
     // controller has been re-read, so it builds on the imported value.
-    return _holding(owners, () async {
+    Future<ImportResult> write() => _holding(owners, () async {
       await prefs.reload();
       final result = await _writeAll(prefs, bundle, applied);
       // After a clean failure the stored values are what they were, and so
@@ -89,6 +92,7 @@ class SettingsTransferService {
       }
       return result;
     });
+    return _ref.read(panelTimersProvider).stoppingLeftOut(write);
   }
 
   /// Runs [task] with the queue of each of [owners] held, taking them one
@@ -170,6 +174,7 @@ class SettingsTransferService {
       switch (group) {
         TransferGroup.settings => [
           _ref.read(panelLayoutsControllerProvider.notifier),
+          _ref.read(timerNamesControllerProvider.notifier),
           _ref.read(analogClockControllerProvider.notifier),
           _ref.read(minutesLaterControllerProvider.notifier),
           _ref.read(autoDimSettingsControllerProvider.notifier),

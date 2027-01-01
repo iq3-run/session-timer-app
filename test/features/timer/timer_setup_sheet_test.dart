@@ -22,7 +22,7 @@ Future<TimerSetupResult?> _openSheet(
             onPressed: () async {
               result = await showModalBottomSheet<TimerSetupResult>(
                 context: context,
-                builder: (context) => const TimerSetupSheet(),
+                builder: (context) => const TimerSetupSheet(title: 'タイマー2'),
               );
             },
             child: const Text('open'),
@@ -41,7 +41,7 @@ Future<TimerSetupResult?> _openSheet(
 void main() {
   testWidgets('starts a normal 5 minute timer by default', (tester) async {
     final result = await _openSheet(tester, () async {
-      await tester.tap(find.text('この設定でスタート'));
+      await tester.tap(find.text('この設定でスタート（タイマー2）'));
     });
 
     expect(result?.mode, TimerMode.normal);
@@ -52,7 +52,7 @@ void main() {
     final result = await _openSheet(tester, () async {
       await tester.tap(find.text('連動タイマー'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('この設定でスタート'));
+      await tester.tap(find.text('この設定でスタート（タイマー2）'));
     });
 
     expect(result?.mode, TimerMode.linked);

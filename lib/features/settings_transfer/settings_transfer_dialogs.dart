@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
+import 'package:session_timer/features/panels/panel_layouts_controller.dart';
+import 'package:session_timer/features/panels/panel_timers.dart';
 import 'package:session_timer/features/settings_transfer/settings_bundle.dart';
 import 'package:session_timer/features/settings_transfer/settings_transfer_service.dart';
 
@@ -292,7 +294,27 @@ class _ImportSettingsDialogState extends ConsumerState<ImportSettingsDialog> {
       key: Key('importReplaceNote'),
       style: TextStyle(color: SessionTimerColors.amber, fontSize: 13),
     ),
+    if (_timersStoppedBy(bundle) case final titles when titles.isNotEmpty)
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          '動作中の${titles.map((t) => '「$t」').join()}は、取り込む配置にパネルが'
+          'ないため、停止します。',
+          key: const Key('importStopsTimersNote'),
+          style: const TextStyle(color: SessionTimerColors.amber, fontSize: 13),
+        ),
+      ),
   ];
+
+  List<String> _timersStoppedBy(SettingsBundle bundle) {
+    final settings = bundle.settings;
+    if (settings == null || !_selected.contains(TransferGroup.settings)) {
+      return const [];
+    }
+    return ref
+        .read(panelTimersProvider)
+        .titlesStoppedBy(panelLayoutsFromJson(settings[panelLayoutsJsonKey]));
+  }
 
   Widget _groupPreview(SettingsBundle bundle, TransferGroup group) {
     return Column(

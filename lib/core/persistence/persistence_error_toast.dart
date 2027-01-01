@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/features/completion/completion_time_controller.dart';
 import 'package:session_timer/features/flash/flash_points_controller.dart';
+import 'package:session_timer/features/panels/panel_layouts_controller.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/session_plan/session_plan_controller.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
+import 'package:session_timer/features/timer/timer_names_controller.dart';
 import 'package:session_timer/features/timing/timing_controller.dart';
 
 const saveFailedMessage = '保存できませんでした。もう一度お試しください';
@@ -80,6 +82,8 @@ class _PersistenceErrorToastState extends ConsumerState<PersistenceErrorToast> {
     _listen(flashPointsControllerProvider);
     _listen(timingControllerProvider);
     _listen(completionTimeControllerProvider);
+    _listen(panelLayoutsControllerProvider);
+    _listen(timerNamesControllerProvider);
 
     final message = _message;
     return Stack(

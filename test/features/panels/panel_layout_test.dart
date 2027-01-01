@@ -44,12 +44,51 @@ void main() {
     test('round-trips a valid layout', () {
       final json = _layout([
         _p(1, 'clock', 0, 0, 2, 1),
-        _p(2, 'timer', 2, 0, 2, 2),
+        {..._p(2, 'timer', 2, 0, 2, 2), 'number': 2},
       ]);
 
       final layout = PanelLayout.tryFromJson(json)!;
 
       expect(layout.toJson(), json);
+    });
+
+    List<(int, int)>? numbersOf(List<Map<String, dynamic>> placements) =>
+        PanelLayout.tryFromJson(
+          _layout(placements),
+        )?.placements.map((p) => (p.id, p.number)).toList();
+
+    test('numbers timers saved without one in order, up to three', () {
+      expect(
+        numbersOf([
+          for (var i = 0; i < 4; i++) _p(10 + i, 'timer', i, 0, 1, 1),
+          _p(20, 'clock', 0, 1, 1, 1),
+        ]),
+        [(10, 1), (11, 2), (12, 3), (20, 1)],
+      );
+    });
+
+    test('a timer without a number takes one that no other has', () {
+      expect(
+        numbersOf([
+          _p(1, 'timer', 0, 0, 1, 1),
+          {..._p(2, 'timer', 1, 0, 1, 1), 'number': 1},
+          _p(3, 'timer', 2, 0, 1, 1),
+        ]),
+        [(1, 2), (2, 1), (3, 3)],
+      );
+    });
+
+    test('drops a number that is repeated, out of range or not a number', () {
+      expect(
+        numbersOf([
+          {..._p(1, 'timer', 0, 0, 1, 1), 'number': 2},
+          {..._p(2, 'timer', 1, 0, 1, 1), 'number': 2},
+          {..._p(3, 'timer', 2, 0, 1, 1), 'number': 4},
+          {..._p(4, 'timer', 3, 0, 1, 1), 'number': 0},
+          {..._p(5, 'timer', 0, 1, 1, 1), 'number': '1'},
+        ]),
+        [(1, 2)],
+      );
     });
 
     test('the built-in defaults survive a round-trip unchanged', () {

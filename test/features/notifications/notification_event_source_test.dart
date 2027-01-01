@@ -15,6 +15,7 @@ import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/schedule/session_schedule_book.dart';
 import 'package:session_timer/features/targets/time_target.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
+import 'package:session_timer/features/timer/timer_names_controller.dart';
 import 'package:session_timer/features/timer/timer_state.dart';
 import 'package:session_timer/features/timing/timing_controller.dart';
 import 'package:session_timer/features/timing/timing_view.dart';
@@ -113,6 +114,7 @@ void main() {
       await container.read(completionTimeControllerProvider.future);
       await container.read(timeTargetsControllerProvider.future);
       await container.read(timingControllerProvider.future);
+      await container.read(timerNamesControllerProvider.future);
       await container.read(flashPointsControllerProvider.future);
       await container.read(sessionEventControllerProvider.future);
       await container.read(
@@ -130,7 +132,7 @@ void main() {
         ),
         ...targetFlashEvents(targets),
         for (final number in [1, 2, 3])
-          ...timerFlashEvents(timer, number: number),
+          ...timerFlashEvents(timer, number: number, title: ''),
       ].map((e) => e.id).toSet();
 
       expect(actual, expected);
@@ -158,6 +160,7 @@ void main() {
     await container.read(completionTimeControllerProvider.future);
     await container.read(timeTargetsControllerProvider.future);
     await container.read(timingControllerProvider.future);
+    await container.read(timerNamesControllerProvider.future);
     await container.read(flashPointsControllerProvider.future);
     await container.read(sessionEventControllerProvider.future);
     await container.read(advanceNotificationSettingsControllerProvider.future);
@@ -196,6 +199,7 @@ void main() {
       await container.read(completionTimeControllerProvider.future);
       await container.read(timeTargetsControllerProvider.future);
       await container.read(timingControllerProvider.future);
+      await container.read(timerNamesControllerProvider.future);
       await container.read(flashPointsControllerProvider.future);
       await container.read(sessionEventControllerProvider.future);
       await container.read(
@@ -250,6 +254,7 @@ void main() {
         ..listen(notificationCandidateEventsProvider, (_, _) {});
       await container.read(timeTargetsControllerProvider.future);
       await container.read(timingControllerProvider.future);
+      await container.read(timerNamesControllerProvider.future);
       await container.read(flashPointsControllerProvider.future);
       await container.read(sessionEventControllerProvider.future);
       await container.read(
@@ -273,6 +278,7 @@ void main() {
       );
       await container.read(completionTimeControllerProvider.future);
       await container.read(timingControllerProvider.future);
+      await container.read(timerNamesControllerProvider.future);
       await container.read(flashPointsControllerProvider.future);
       await container.read(sessionEventControllerProvider.future);
       await container.read(
@@ -291,6 +297,7 @@ void main() {
     await container.read(completionTimeControllerProvider.future);
     await container.read(timeTargetsControllerProvider.future);
     await container.read(timingControllerProvider.future);
+    await container.read(timerNamesControllerProvider.future);
     await container.read(flashPointsControllerProvider.future);
     await container.read(sessionEventControllerProvider.future);
     await container.read(advanceNotificationSettingsControllerProvider.future);
@@ -303,7 +310,7 @@ void main() {
     await container.pump();
     expect(changes, 0);
 
-    await timing.startTimer(TimerMode.normal, const Duration(minutes: 5));
+    await timing.startTimer(1, TimerMode.normal, const Duration(minutes: 5));
     await container.pump();
     expect(changes, 1);
   });
@@ -318,6 +325,7 @@ void main() {
     await container.read(completionTimeControllerProvider.future);
     await container.read(timeTargetsControllerProvider.future);
     await container.read(timingControllerProvider.future);
+    await container.read(timerNamesControllerProvider.future);
     await container.read(flashPointsControllerProvider.future);
     await container.read(sessionEventControllerProvider.future);
     await container.read(advanceNotificationSettingsControllerProvider.future);
@@ -334,8 +342,37 @@ void main() {
     expect(changes, 1);
     expect(
       container.read(notificationCandidateEventsProvider)!.map((e) => e.id),
-      timerFlashEvents(timer, number: 3).map((e) => e.id),
+      timerFlashEvents(timer, number: 3, title: '').map((e) => e.id),
     );
+  });
+
+  test('a renamed timer registers again under its new name', () async {
+    final timer = TimerState(
+      targetEpochMs: DateTime(2099).millisecondsSinceEpoch,
+    );
+    final container = ProviderContainer(
+      overrides: fixedTiming(const TimerState(), others: {2: timer}),
+    );
+    addTearDown(container.dispose);
+    container.listen(notificationCandidateEventsProvider, (_, _) {});
+    await container.read(completionTimeControllerProvider.future);
+    await container.read(timeTargetsControllerProvider.future);
+    await container.read(timingControllerProvider.future);
+    await container.read(timerNamesControllerProvider.future);
+    await container.read(flashPointsControllerProvider.future);
+    await container.read(sessionEventControllerProvider.future);
+    await container.read(advanceNotificationSettingsControllerProvider.future);
+    await container.pump();
+    String label() =>
+        container.read(notificationCandidateEventsProvider)!.first.label;
+    expect(label(), 'タイマー2 終了です');
+
+    await container
+        .read(timerNamesControllerProvider.notifier)
+        .setName(2, '休憩');
+    await container.pump();
+
+    expect(label(), '休憩 終了です');
   });
 
   group('when the first load of the timer fails', () {
@@ -405,6 +442,7 @@ void main() {
       await container.read(completionTimeControllerProvider.future);
       await container.read(timeTargetsControllerProvider.future);
       await container.read(timingControllerProvider.future);
+      await container.read(timerNamesControllerProvider.future);
       await container.read(flashPointsControllerProvider.future);
       expect(container.read(notificationCandidateEventsProvider), isEmpty);
 
@@ -451,6 +489,7 @@ void main() {
       await container.read(completionTimeControllerProvider.future);
       await container.read(timeTargetsControllerProvider.future);
       await container.read(timingControllerProvider.future);
+      await container.read(timerNamesControllerProvider.future);
       await container.read(flashPointsControllerProvider.future);
       await container.read(
         advanceNotificationSettingsControllerProvider.future,

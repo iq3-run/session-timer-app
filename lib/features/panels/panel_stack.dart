@@ -51,7 +51,7 @@ class PanelStack extends StatelessWidget {
                     width: panelDesignWidthFor(
                       placement.colSpan * cellWidth,
                     ),
-                    child: panelBuilder(placement.kind),
+                    child: panelBuilder(placement),
                   ),
                 ),
               ),

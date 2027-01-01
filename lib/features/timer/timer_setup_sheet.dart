@@ -12,7 +12,10 @@ class TimerSetupResult {
 }
 
 class TimerSetupSheet extends StatefulWidget {
-  const TimerSetupSheet({super.key});
+  const TimerSetupSheet({required this.title, super.key});
+
+  /// Which timer is being set.
+  final String title;
 
   @override
   State<TimerSetupSheet> createState() => _TimerSetupSheetState();
@@ -39,6 +42,7 @@ class _TimerSetupSheetState extends State<TimerSetupSheet> {
               onChanged: (duration) => setState(() => _duration = duration),
             ),
             _StartButton(
+              title: widget.title,
               enabled: _duration > Duration.zero,
               onPressed: () => Navigator.of(
                 context,
@@ -93,8 +97,13 @@ class _DurationPicker extends StatelessWidget {
 }
 
 class _StartButton extends StatelessWidget {
-  const _StartButton({required this.enabled, required this.onPressed});
+  const _StartButton({
+    required this.title,
+    required this.enabled,
+    required this.onPressed,
+  });
 
+  final String title;
   final bool enabled;
   final VoidCallback onPressed;
 
@@ -102,7 +111,9 @@ class _StartButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return FilledButton(
       onPressed: enabled ? onPressed : null,
-      child: const Text('この設定でスタート'),
+      // Named here rather than in a heading, which would make the sheet taller
+      // than a landscape screen leaves room for.
+      child: Text('この設定でスタート（$title）', textAlign: TextAlign.center),
     );
   }
 }

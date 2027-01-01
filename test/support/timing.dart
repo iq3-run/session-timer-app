@@ -27,6 +27,7 @@ TimingState _stateOf(Map<int, TimerState> timers, StopwatchState? stopwatch) =>
 /// Preference values that seed the substitute store.
 Map<String, Object> timingPrefs({
   TimerState? timer,
+  Map<int, TimerState> others = const {},
   StopwatchState? stopwatch,
 }) => {
   preferencesTimingStoreKey: jsonEncode({
@@ -35,7 +36,7 @@ Map<String, Object> timingPrefs({
     'revision': 1,
     'nextSeq': 1,
     'clock': {'base': 0, 'uncertainEpoch': 0},
-    'state': _stateOf({1: ?timer}, stopwatch).toJson(),
+    'state': _stateOf({1: ?timer, ...others}, stopwatch).toJson(),
     'inbox': <Object?>[],
   }),
 };

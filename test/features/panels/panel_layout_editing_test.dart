@@ -154,6 +154,50 @@ void main() {
       expect(addPanel(l, PanelKind.clock), isNull);
     });
 
+    test('gives a timer the lowest free number, and stops at three', () {
+      PanelLayout? layout = const PanelLayout(
+        columns: 4,
+        rows: 40,
+        placements: [
+          PanelPlacement(
+            id: 1,
+            kind: PanelKind.timer,
+            col: 0,
+            row: 0,
+            colSpan: 4,
+            rowSpan: 6,
+            number: 2,
+          ),
+        ],
+      );
+      layout = addPanel(layout, PanelKind.timer);
+      layout = addPanel(layout!, PanelKind.timer);
+      expect(layout!.placements.map((p) => p.number), [2, 1, 3]);
+      expect(layout.nextNumber(PanelKind.timer), isNull);
+      expect(addPanel(layout, PanelKind.timer), isNull);
+      expect(addPanel(layout, PanelKind.clock), isNotNull);
+    });
+
+    test('moving and resizing keep the number', () {
+      const layout = PanelLayout(
+        columns: 4,
+        rows: 4,
+        placements: [
+          PanelPlacement(
+            id: 1,
+            kind: PanelKind.timer,
+            col: 0,
+            row: 0,
+            colSpan: 1,
+            rowSpan: 1,
+            number: 3,
+          ),
+        ],
+      );
+      expect(movePanel(layout, 1, 1, 1)!.placements.single.number, 3);
+      expect(resizePanel(layout, 1, 2, 2)!.placements.single.number, 3);
+    });
+
     test('never produces an invalid layout', () {
       var l = _layout([_p(1, 0, 0, 1, 1)], r: 26);
       for (final kind in PanelKind.values) {

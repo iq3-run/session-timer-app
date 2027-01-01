@@ -1,12 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
+import 'package:session_timer/features/panels/panel_kind.dart';
 import 'package:session_timer/features/panels/panel_layout.dart';
 import 'package:session_timer/features/panels/panel_layout_editing.dart';
 import 'package:session_timer/features/panels/panel_layouts_controller.dart';
 import 'package:session_timer/features/panels/panel_registry.dart';
 import 'package:session_timer/features/panels/panel_settings.dart';
 import 'package:session_timer/features/panels/panel_stack.dart';
+import 'package:session_timer/features/panels/panel_timers.dart';
+import 'package:session_timer/features/timer/timer_names_controller.dart';
 
 /// Edge of the round buttons on a selected panel, large enough to tap.
 const _controlSize = 40.0;
@@ -51,7 +54,7 @@ class _PanelEditorState extends ConsumerState<PanelEditor> {
   double _dx = 0;
   double _dy = 0;
 
-  /// A saved-but-not-yet-confirmed change is on its way: no new drag meanwhile.
+  /// A saved-but-not-yet-confirmed change is on its way: no new one meanwhile.
   bool _committing = false;
 
   PanelLayout get _shown => _preview ?? widget.layout;
@@ -131,6 +134,7 @@ class _PanelEditorState extends ConsumerState<PanelEditor> {
   }
 
   Future<void> _remove(int id) async {
+    if (_committing) return;
     final removed = removePanel(widget.layout, id);
     if (removed == null) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -138,8 +142,16 @@ class _PanelEditorState extends ConsumerState<PanelEditor> {
       );
       return;
     }
-    setState(() => _selectedId = null);
-    await _save(removed);
+    _committing = true;
+    var replaced = false;
+    try {
+      replaced = await ref
+          .read(panelTimersProvider)
+          .replaceLayout(context, widget.orientation, removed);
+    } finally {
+      _committing = false;
+      if (mounted && replaced) setState(() => _selectedId = null);
+    }
   }
 
   @override
@@ -192,7 +204,12 @@ class _PanelEditorState extends ConsumerState<PanelEditor> {
     );
   }
 
+  String _titleOf(PanelPlacement p) => p.kind == PanelKind.timer
+      ? timerTitle(ref.watch(timerNamesControllerProvider).value, p.number)
+      : p.kind.label;
+
   Widget _frame(PanelPlacement p, {required bool selected}) {
+    final title = _titleOf(p);
     final w = widget.cellWidth;
     final h = widget.cellHeight;
     return Positioned(
@@ -206,7 +223,7 @@ class _PanelEditorState extends ConsumerState<PanelEditor> {
         children: [
           Positioned.fill(
             child: Semantics(
-              label: '${p.kind.label}パネル',
+              label: '$titleパネル',
               selected: selected,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -234,7 +251,7 @@ class _PanelEditorState extends ConsumerState<PanelEditor> {
                     child: Padding(
                       padding: const EdgeInsets.all(3),
                       child: Text(
-                        p.kind.label,
+                        title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -256,7 +273,7 @@ class _PanelEditorState extends ConsumerState<PanelEditor> {
               child: _Control(
                 key: const Key('panelDeleteButton'),
                 icon: Icons.close,
-                label: '${p.kind.label}を削除',
+                label: '$titleを削除',
                 onTap: () => _remove(p.id),
               ),
             ),
@@ -267,8 +284,8 @@ class _PanelEditorState extends ConsumerState<PanelEditor> {
                 child: _Control(
                   key: const Key('panelSettingsButton'),
                   icon: Icons.settings,
-                  label: '${p.kind.label}の設定',
-                  onTap: () => showPanelSettings(context, p.kind),
+                  label: '$titleの設定',
+                  onTap: () => showPanelSettings(context, p),
                 ),
               ),
             Positioned(
@@ -277,7 +294,7 @@ class _PanelEditorState extends ConsumerState<PanelEditor> {
               child: _Control(
                 key: const Key('panelResizeHandle'),
                 icon: Icons.south_east,
-                label: '${p.kind.label}の大きさをドラッグで変える',
+                label: '$titleの大きさをドラッグで変える',
                 onPanStart: () => _startDrag(p.id, _Drag.resize),
                 onPanUpdate: _updateDrag,
                 onPanEnd: _endDrag,

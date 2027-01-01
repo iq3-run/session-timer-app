@@ -9,6 +9,7 @@ import 'package:session_timer/features/panels/panel_layouts_controller.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/session_plan/session_plan_controller.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
+import 'package:session_timer/features/timer/timer_names_controller.dart';
 
 /// Who wrote the bundle, so a JSON from somewhere else is refused up front.
 const settingsBundleApp = 'session-timer';
@@ -56,6 +57,7 @@ class TransferKey {
 /// Every stored value that is exported, in the order they are listed.
 const transferKeys = <TransferKey>[
   TransferKey(panelLayoutsJsonKey, .settings, 'パネルの配置'),
+  TransferKey(timerNamesJsonKey, .settings, 'タイマーの名前'),
   TransferKey(analogClockJsonKey, .settings, 'アナログ時計の設定'),
   TransferKey(minutesLaterJsonKey, .settings, '○分後の時刻の設定'),
   TransferKey(autoDimSettingsJsonKey, .settings, '画面を暗くする設定'),

@@ -10,6 +10,7 @@ import 'package:session_timer/features/notifications/advance_notification_settin
 import 'package:session_timer/features/notifications/advance_notification_settings_controller.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
+import 'package:session_timer/features/timer/timer_names_controller.dart';
 import 'package:session_timer/features/timing/timing_controller.dart';
 import 'package:session_timer/features/timing/timing_view.dart';
 
@@ -20,7 +21,8 @@ import 'package:session_timer/features/timing/timing_view.dart';
 /// rather than at fire time.
 ///
 /// Null until every flash source has a value (loaded from storage), and until
-/// the schedule and its notice settings have finished loading. A flash source
+/// the schedule, its notice settings and the timers' names have finished
+/// loading. A flash source
 /// that is still loading — or whose first load failed — would otherwise read as
 /// "nothing scheduled", and rescheduling on that would cancel the
 /// notifications already registered. A source whose later save failed keeps
@@ -35,6 +37,7 @@ final notificationCandidateEventsProvider = Provider<List<FlashEvent>?>((ref) {
   // Watched so that the timers' instants follow a new offset. In whole
   // seconds: a sync's jitter is not worth registering every alarm again.
   ref.watch(ntpOffsetMsProvider.select((ms) => ms ~/ 1000));
+  final timerNamesAsync = ref.watch(timerNamesControllerProvider);
   final flashPointsAsync = ref.watch(flashPointsControllerProvider);
   final scheduleAsync = ref.watch(sessionEventsProvider);
   final advanceAsync = ref.watch(advanceNotificationSettingsControllerProvider);
@@ -42,6 +45,7 @@ final notificationCandidateEventsProvider = Provider<List<FlashEvent>?>((ref) {
       !targetsAsync.hasValue ||
       !flashPointsAsync.hasValue ||
       timing.isPending ||
+      _isPending(timerNamesAsync) ||
       _isPending(scheduleAsync) ||
       _isPending(advanceAsync)) {
     return null;
@@ -53,6 +57,7 @@ final notificationCandidateEventsProvider = Provider<List<FlashEvent>?>((ref) {
   final timerEvents = allTimerFlashEvents(
     ref.read(timingControllerProvider).value,
     ref.read(correctedNowProvider)(),
+    names: timerNamesAsync.value,
   );
   final flashPoints = flashPointsAsync.value ?? const [];
   final notifyMinutes = [

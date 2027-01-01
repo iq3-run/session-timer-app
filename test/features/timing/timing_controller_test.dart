@@ -54,7 +54,7 @@ void main() {
   });
 
   test('what was started is there for the next launch', () async {
-    await controllerOf(open()).startTimer(TimerMode.normal, _fiveMinutes);
+    await controllerOf(open()).startTimer(1, TimerMode.normal, _fiveMinutes);
 
     final view = await open().read(timingControllerProvider.future);
     final now = DateTime.now();
@@ -68,7 +68,7 @@ void main() {
   test('resetting the stopwatch resets the timer', () async {
     final container = open();
     final controller = controllerOf(container);
-    await controller.quickStart(_fiveMinutes);
+    await controller.quickStart(1, _fiveMinutes);
 
     await controller.resetStopwatch();
 
@@ -114,7 +114,7 @@ void main() {
 
     final controller = controllerOf(openSoonAfterStart());
     await controller.setElapsed(const Duration(minutes: 30));
-    await controller.startTimer(TimerMode.linked, _fiveMinutes);
+    await controller.startTimer(1, TimerMode.linked, _fiveMinutes);
 
     final view = await openSoonAfterStart().read(
       timingControllerProvider.future,
@@ -149,12 +149,12 @@ void main() {
 
   test('a failed save is reported and keeps the last value', () async {
     final container = open();
-    await controllerOf(container).quickStart(_fiveMinutes);
+    await controllerOf(container).quickStart(1, _fiveMinutes);
     final previous = SharedPreferencesStorePlatform.instance;
     addTearDown(() => SharedPreferencesStorePlatform.instance = previous);
     SharedPreferencesStorePlatform.instance = _FailingStore();
 
-    await controllerOf(container).resetTimer();
+    await controllerOf(container).resetTimer(1);
 
     final result = container.read(timingControllerProvider);
     expect(result.hasError, isTrue);
@@ -251,7 +251,7 @@ void main() {
 
   test('refreshing with nothing new keeps the same value', () async {
     final container = open();
-    await controllerOf(container).quickStart(_fiveMinutes);
+    await controllerOf(container).quickStart(1, _fiveMinutes);
     var changes = 0;
     container.listen(timingControllerProvider, (_, _) => changes++);
 

@@ -83,9 +83,9 @@ Future<void> _pump(
             width: 400,
             height: 800,
             child: PanelGrid(
-              panelBuilder: (kind) => GestureDetector(
+              panelBuilder: (p) => GestureDetector(
                 onTap: () => _taps++,
-                child: Text(kind.id),
+                child: Text(p.kind.id),
               ),
             ),
           ),
@@ -141,7 +141,7 @@ void main() {
     expect(_frame(1), findsOneWidget);
     expect(_frame(2), findsOneWidget);
     expect(find.text('現在時刻'), findsOneWidget);
-    expect(find.text('タイマー'), findsOneWidget);
+    expect(find.text('タイマー1'), findsOneWidget);
 
     await tester.tapAt(const Offset(100, 100));
     expect(_taps, 0);
@@ -397,7 +397,7 @@ void main() {
             body: SizedBox(
               width: 400,
               height: 800,
-              child: PanelGrid(panelBuilder: (kind) => Text(kind.id)),
+              child: PanelGrid(panelBuilder: (p) => Text(p.kind.id)),
             ),
           ),
         ),
