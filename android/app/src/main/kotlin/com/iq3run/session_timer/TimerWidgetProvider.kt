@@ -12,7 +12,7 @@ class TimerWidgetProvider : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
-        TimerWidgetSync.apply(context, appWidgetManager, appWidgetIds, widgetData)
+        TimerWidgetSync.apply(context, appWidgetManager, appWidgetIds)
     }
 
     // Last instance removed from the home screen — stop ticking flash

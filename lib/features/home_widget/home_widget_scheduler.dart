@@ -12,15 +12,13 @@ import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/targets/time_target.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
 import 'package:session_timer/features/timing/timing_controller.dart';
-import 'package:session_timer/features/timing/timing_view.dart';
 
 /// Mounted once at the app root, alongside `NotificationScheduler`. Pushes
-/// stopwatch/next-target/completion/timer state to the Android home screen
-/// widgets whenever it changes, plus once at startup so a widget already on
-/// the home screen reflects whatever state exists by the time this widget
-/// mounts. Kept as a widget rather than a `Notifier` for the same reason as
-/// `NotificationScheduler`: the sync work is async and shouldn't run inside
-/// a provider's synchronous `build()`.
+/// next-target, completion and schedule values to the Android home screen
+/// widgets and has the stopwatch and timer ones redraw, whenever they change,
+/// plus once at startup. Kept as a widget rather than a `Notifier` for the
+/// same reason as `NotificationScheduler`: the sync work is async and
+/// shouldn't run inside a provider's synchronous `build()`.
 ///
 /// Also handles the reverse direction: on app resume, picks up what the
 /// widgets' buttons recorded while this app was backgrounded.
@@ -64,9 +62,7 @@ class _HomeWidgetSchedulerState extends ConsumerState<HomeWidgetScheduler>
 
   void _listenForChanges() {
     ref.listen(timingControllerProvider, (previous, next) {
-      final value = next.value;
-      if (value == null) return;
-      unawaited(_syncTiming(value, ref.read(ntpOffsetMsProvider)));
+      if (next.hasValue) unawaited(_redrawTiming());
     });
     ref.listen(nextTimeTargetProvider, (previous, next) {
       unawaited(_syncNextTarget(next, ref.read(ntpOffsetMsProvider)));
@@ -103,15 +99,15 @@ class _HomeWidgetSchedulerState extends ConsumerState<HomeWidgetScheduler>
     // The NTP offset itself changing (a resync) means every already-synced
     // widget's Chronometer base is now stale relative to the app's
     // corrected clock, even though the underlying epoch values didn't
-    // change — re-push all four rather than waiting for their own state to
-    // change again.
+    // change — re-push rather than waiting for their own state to change
+    // again.
     ref.listen(ntpOffsetMsProvider, (previous, next) {
       unawaited(_syncAll(next));
     });
   }
 
   Future<void> _syncAll(int ntpOffsetMs) => Future.wait([
-    _syncTiming(ref.read(timingControllerProvider).value, ntpOffsetMs),
+    _redrawTiming(),
     _syncNextTarget(ref.read(nextTimeTargetProvider), ntpOffsetMs),
     _syncCompletion(
       ref.read(completionTimeControllerProvider).value?.targetTime,
@@ -123,15 +119,11 @@ class _HomeWidgetSchedulerState extends ConsumerState<HomeWidgetScheduler>
   /// A sync failure (e.g. the platform channel not ready yet) is a
   /// best-effort background feature failing, not something the rest of the
   /// UI depends on — same tolerance as `NotificationScheduler`.
-  Future<void> _syncTiming(TimingView? view, int ntpOffsetMs) async {
-    if (view == null) return;
-    final now = DateTime.now();
-    final service = ref.read(homeWidgetSyncServiceProvider);
+  Future<void> _redrawTiming() async {
     try {
-      await service.syncStopwatch(view.stopwatchAt(now), ntpOffsetMs);
-      await service.syncTimer(view.timerAt(now), ntpOffsetMs);
+      await ref.read(homeWidgetSyncServiceProvider).redrawTimingWidgets();
     } on Exception catch (e) {
-      debugPrint('HomeWidgetScheduler: failed to sync timing: $e');
+      debugPrint('HomeWidgetScheduler: failed to redraw timing widgets: $e');
     }
   }
 

@@ -96,9 +96,12 @@ android/app/src/main/kotlin/com/iq3run/session_timer/
   TimerWidgetProvider.kt                  # タイマー残り時間ウィジェット（終了間際に背景が単発点灯）
   TimerControlWidgetProvider.kt           # タイマー操作ウィジェット（開始/+30秒/+1分/リセットボタン付き）
   ScheduleWidgetProvider.kt               # セッションスケジュール一覧ウィジェット（RemoteViewsServiceのListView）
+  TimingWidgetReceiver.kt                 # 経過時間・タイマー操作ウィジェットのボタン操作を記録し、Dartを起こす
 ```
 
 7種のAndroidホーム画面ウィジェットはユーザーが個別に追加できる独立したパネル。詳細は [plans/feat-home-widget-android.md](plans/feat-home-widget-android.md) を参照。ストップウォッチウィジェットは開始/一時停止・リセットボタンを持ち、アプリを開かずに操作できる（詳細は [plans/feat-stopwatch-widget-interactive-buttons.md](plans/feat-stopwatch-widget-interactive-buttons.md)）。タイマーウィジェット（表示専用）は残り5/3/1/0分のタイミングで背景を単発（3秒間）琥珀色に切り替える——本体アプリの`FlashOverlay`のストローブ演出をネイティブAlarmManagerで近似したもの（詳細は [plans/feat-timer-widget-display-android.md](plans/feat-timer-widget-display-android.md)）。タイマー操作ウィジェットは開始/+30秒/+1分/リセットの4ボタンでアプリを開かずにタイマーを操作できる（背景の点滅演出は持たない、詳細は [plans/feat-timer-widget-interactive-android.md](plans/feat-timer-widget-interactive-android.md)）。セッションスケジュールウィジェットは「セッションスケジュール」画面と同じ内容（種別・番号・日付、`visible`トグルの絞り込みも同一）を`ListView`でスクロール表示する——既存6種と異なり、可変長リストを扱うため`RemoteViewsService`/`RemoteViewsFactory`を使う唯一のウィジェット（詳細は [plans/feat-schedule-widget-android.md](plans/feat-schedule-widget-android.md)）。
+
+経過時間とタイマーの3種のウィジェットは、`packages/timing_store`の保存層を直接読み、起動からの経過時間で表示と点灯を行う（端末の時刻変更やNTP補正の影響を受けない）。ボタン操作はタップした時刻付きで記録してから、アプリと同じDartの処理で適用する。
 
 ## 開発フロー
 

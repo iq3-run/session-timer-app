@@ -127,3 +127,14 @@ independent of whether the missing test would have caught a real bug.
 
 Related: [[project_home_widget_android_patterns]], [[project_ntp_sync_patterns]],
 [[project_notification_scheduler_patterns]]
+
+## Flash ticks redraw only (2027-01-01 JST)
+
+`TimerWidgetFlashReceiver` calls `redraw`, not `apply`, on purpose: re-arming inside a window clamped
+the 3s-away end alarm to about 5s (measured on an Android 13 emulator). Do not ask for re-arming on ticks.
+This relies on every deadline commit reaching `onUpdate` (`HomeWidgetScheduler` and
+`homeWidgetBackgroundCallback` both call `redrawTimingWidgets`); check that for any new commit path.
+
+`reschedule` also skips when (deadline, exact) equals the in-memory `armed` plan (reviewed 2027-01-01 JST, judged safe:
+deadline is stable within a boot, permission revocation kills the process). Known residual: ordinary process death keeps
+the alarms but loses `armed`, so a redraw inside a window by a fresh process can still delay the end to about 5s.
