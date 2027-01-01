@@ -26,8 +26,15 @@ private const val REQUEST_CODE_BASE = 9100
  * `_scheduleMode`'s exact-alarm permission fallback.
  */
 object TimerWidgetFlashScheduler {
+    private data class Plan(val deadlineElapsedMs: Long, val exact: Boolean)
+
+    // In memory only, so it never outlives alarms the OS dropped; a new process re-arms once.
+    private var armed: Plan? = null
+
     /**
-     * Cancels every previously scheduled tick for this widget, then — if
+     * Does nothing while the plan is the one already armed: setting an alarm
+     * again just before it fires pushes it out to AlarmManager's 5s minimum
+     * futurity. Otherwise cancels every scheduled tick, then — if
      * [deadlineElapsedMs] is set — re-schedules one pair (window-start,
      * window-end) per point in [TimerWidgetFlashPoints.windows] that
      * hasn't fully passed yet. A point whose window is already open (e.g.
@@ -37,12 +44,24 @@ object TimerWidgetFlashScheduler {
      * state itself.
      */
     fun reschedule(context: Context, deadlineElapsedMs: Long?) {
-        cancelAll(context)
-        if (deadlineElapsedMs == null) return
-
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
         if (alarmManager == null) return
         val exact = canScheduleExact(alarmManager)
+        val plan = deadlineElapsedMs?.let { Plan(it, exact) }
+        if (plan != null && plan == armed) return
+
+        cancelAll(context)
+        if (deadlineElapsedMs == null) return
+        armWindows(alarmManager, context, deadlineElapsedMs, exact)
+        armed = plan
+    }
+
+    private fun armWindows(
+        alarmManager: AlarmManager,
+        context: Context,
+        deadlineElapsedMs: Long,
+        exact: Boolean,
+    ) {
         val nowElapsedMs = SystemClock.elapsedRealtime()
 
         TimerWidgetFlashPoints.windows(deadlineElapsedMs)
@@ -56,6 +75,7 @@ object TimerWidgetFlashScheduler {
     }
 
     fun cancelAll(context: Context) {
+        armed = null
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
         if (alarmManager == null) return
         for (index in TimerWidgetFlashPoints.MINUTES_BEFORE.indices) {
