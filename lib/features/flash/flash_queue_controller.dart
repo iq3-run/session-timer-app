@@ -36,7 +36,10 @@ final flashQueueControllerProvider =
 
 class FlashQueueController extends Notifier<FlashQueueState> {
   final Set<String> _firedIds = {};
-  final List<FlashEvent> _queue = [];
+
+  /// Flashes waiting to play. Each is never empty: the event that plays, then
+  /// the ones folded into it, which take its place if it is dropped.
+  List<List<FlashEvent>> _queue = [];
   FlashEvent? _active;
   CompletionTimeState? _lastCompletion;
   TimingState _lastTiming = const TimingState();
@@ -136,22 +139,30 @@ class FlashQueueController extends Notifier<FlashQueueState> {
   /// separate change.
   void _purgeQueuedEventsNoLongerCandidates(List<FlashEvent> candidates) {
     final candidateIds = candidates.map((e) => e.id).toSet();
-    _queue.removeWhere((e) => !candidateIds.contains(e.id));
+    _keepQueued((e) => candidateIds.contains(e.id));
+  }
+
+  void _keepQueued(bool Function(FlashEvent event) test) {
+    _queue = [
+      for (final flash in _queue)
+        if (flash.where(test).toList() case final kept when kept.isNotEmpty)
+          kept,
+    ];
   }
 
   /// A new NTP offset moves a timer's instants without changing their ids, so
   /// what is still waiting takes the latest one.
   void _refreshQueuedEvents(List<FlashEvent> candidates) {
     final latest = {for (final event in candidates) event.id: event};
-    for (var i = 0; i < _queue.length; i++) {
-      _queue[i] = latest[_queue[i].id] ?? _queue[i];
-    }
-    _queue.sort((a, b) => a.instant.compareTo(b.instant));
+    _queue = [
+      for (final flash in _queue)
+        [for (final event in flash) latest[event.id] ?? event],
+    ]..sort((a, b) => a.first.instant.compareTo(b.first.instant));
   }
 
   void _promoteNextIfIdle() {
     if (_active == null && _queue.isNotEmpty) {
-      _active = _queue.removeAt(0);
+      _active = _queue.removeAt(0).first;
     }
   }
 
@@ -179,7 +190,7 @@ class FlashQueueController extends Notifier<FlashQueueState> {
   void dropElapsed({DateTime? now}) {
     now ??= ref.read(correctedNowProvider)();
     final cutoff = now;
-    _queue.removeWhere((event) => !event.instant.isAfter(cutoff));
+    _keepQueued((event) => event.instant.isAfter(cutoff));
     final active = _active;
     if (active != null && !active.instant.isAfter(cutoff)) {
       _active = null;
@@ -210,7 +221,7 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     // notification is then the only signal the user gets.
     if (ref.read(appInForegroundProvider)()) _cancelNotification(event);
 
-    if (!_isMergeable(event)) _queue.add(event);
+    _enqueue(event);
   }
 
   void _cancelNotification(FlashEvent event) {
@@ -226,13 +237,22 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     );
   }
 
-  /// Whether [event] lands within [_flashMergeThreshold] of the currently
-  /// playing flash or the last queued one — either way it's folded into
-  /// that flash instead of getting its own (spec 3-5-1節).
-  bool _isMergeable(FlashEvent event) {
-    final nearest = _queue.isNotEmpty ? _queue.last : _active;
-    if (nearest == null) return false;
-    return event.instant.difference(nearest.instant).abs() <=
-        _flashMergeThreshold;
+  /// Queues [event], unless it lands within [_flashMergeThreshold] of the last
+  /// queued flash or, with none queued, the playing one — then it's folded
+  /// into that flash instead of getting its own (spec 3-5-1節).
+  void _enqueue(FlashEvent event) {
+    final last = _queue.lastOrNull;
+    if (last != null && _isMergeable(event, last.first)) {
+      last.add(event);
+      return;
+    }
+    final active = _active;
+    // A source change never cuts the playing flash short, so it stands for
+    // [event].
+    if (last == null && active != null && _isMergeable(event, active)) return;
+    _queue.add([event]);
   }
+
+  bool _isMergeable(FlashEvent event, FlashEvent into) =>
+      event.instant.difference(into.instant).abs() <= _flashMergeThreshold;
 }

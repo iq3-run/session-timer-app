@@ -243,6 +243,54 @@ void main() {
       expect(container.read(flashQueueControllerProvider).active, isNull);
     });
 
+    for (final reset in [1, 2]) {
+      test('a flash merged with that of timer $reset outlives its reset while '
+          'both wait', () async {
+        final clock = StreamController<DateTime>.broadcast();
+        addTearDown(clock.close);
+        final service = _RecordingNotificationService();
+        final waiting = TimerState(
+          targetEpochMs: target
+              .add(const Duration(milliseconds: 1500))
+              .millisecondsSinceEpoch,
+        );
+        final container = await _buildContainer(
+          clock: clock,
+          notificationService: service,
+          targets: [
+            TimeTarget(id: 't1', epochMs: target.millisecondsSinceEpoch),
+          ],
+          timer: waiting,
+          otherTimers: {2: waiting},
+        );
+        addTearDown(container.dispose);
+        await _tick(clock, target.subtract(const Duration(seconds: 1)));
+        expect(
+          container.read(flashQueueControllerProvider).active?.id,
+          startsWith('target:'),
+        );
+        expect(service.cancelledEventIds, hasLength(3));
+
+        final kept = reset == 1 ? 2 : 1;
+        (container.read(timingControllerProvider.notifier)
+                as FixedTimingController)
+            .setTimers({reset: const TimerState(), kept: waiting});
+        await container.pump();
+        container.read(flashQueueControllerProvider); // let it rebuild
+        // Kept as it was, not entered a second time.
+        expect(service.cancelledEventIds, hasLength(3));
+        final queue = container.read(flashQueueControllerProvider.notifier)
+          ..advance();
+
+        expect(
+          container.read(flashQueueControllerProvider).active?.id,
+          'timer:$kept:${waiting.targetEpochMs}:0',
+        );
+        queue.advance();
+        expect(container.read(flashQueueControllerProvider).active, isNull);
+      });
+    }
+
     test('changing one does not flash another again', () async {
       final (container, clock, service) = await setUpTimers(const {});
       expect(service.cancelledEventIds, [exactId(1)]);
@@ -344,13 +392,15 @@ void main() {
     final later = soon.add(const Duration(milliseconds: 2700));
 
     Future<ProviderContainer> setUpTwoFlashes(
-      StreamController<DateTime> clock,
-    ) async {
+      StreamController<DateTime> clock, {
+      List<TimeTarget> others = const [],
+    }) async {
       final container = await _buildContainer(
         clock: clock,
         targets: [
           TimeTarget(id: 'soon', epochMs: soon.millisecondsSinceEpoch),
           TimeTarget(id: 'later', epochMs: later.millisecondsSinceEpoch),
+          ...others,
         ],
       );
       addTearDown(container.dispose);
@@ -372,6 +422,28 @@ void main() {
       container
           .read(flashQueueControllerProvider.notifier)
           .dropElapsed(now: soon.add(const Duration(seconds: 1)));
+
+      expect(
+        container.read(flashQueueControllerProvider).active?.id,
+        startsWith('target:later'),
+      );
+    });
+
+    test('plays a merged flash that is still ahead when the one it was merged '
+        'into has passed', () async {
+      final clock = StreamController<DateTime>.broadcast();
+      addTearDown(clock.close);
+      final between = later.subtract(const Duration(milliseconds: 800));
+      final container = await setUpTwoFlashes(
+        clock,
+        others: [
+          TimeTarget(id: 'between', epochMs: between.millisecondsSinceEpoch),
+        ],
+      );
+
+      container
+          .read(flashQueueControllerProvider.notifier)
+          .dropElapsed(now: between.add(const Duration(milliseconds: 400)));
 
       expect(
         container.read(flashQueueControllerProvider).active?.id,

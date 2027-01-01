@@ -32,8 +32,9 @@ Related: [[project_stopwatch_pr_patterns]], [[project_session_schedule_patterns]
 
 ## Flash queue with several timers (issue #178, reviewed 2027-01-02 JST)
 
-- In `FlashQueueController` a merged event is marked fired and its notification suppressed, but only
-  the event it merged into sits in `_queue`. Anything that drops that queued event (reset, extend,
-  disabled point) silently loses the merged one too. Known; planned for the multi-timer panel step.
+- A merged event is marked fired and its notification suppressed, so `_queue` in
+  `FlashQueueController` must keep it with the event it merged into: dropping that one (reset, extend,
+  disabled point) used to lose both the flash and the notification of the other. **RESOLVED** in
+  PR #196 by queueing groups; check it again in any change to `_queue`.
 - In queue tests, `firedIds` containing an id does not prove it was kept: a purged event whose window
   is open or past is admitted again in the same build. Assert the `cancelForEvent` count instead.
