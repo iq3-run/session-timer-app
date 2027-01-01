@@ -18,3 +18,4 @@ Found in the first review of the plugin (2027-01-01 JST, branch claude/timing-st
 Widgets on the store (PR-B 4a, reviewed 2027-01-01 JST). Checked, do not re-derive: Chronometer base math in `TimingWidgetState`, per-button PendingIntent identity (data URI), commit revision check gives apply-once.
 - home_widget 0.11.0 has an empty library manifest: removing the app's `<receiver>` entry really removes that component.
 - "Unstaged changes are line-ending noise" can be false: compare with `git.exe diff --ignore-space-at-eol` (an unstaged `dart format` fix was found this way).
+- Old timing keys (2 app prefs, 3 home_widget) are deleted at launch, not migrated; list verified against origin/main history. home_widget 0.11.0 `saveWidgetData(key, null)` really removes the key (verified in plugin Kotlin).
