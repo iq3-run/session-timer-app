@@ -24,7 +24,7 @@ class FakeTimingStore implements TimingStore {
         _copy({
           'storeId': 'fake',
           'revision': revision,
-          'clock': {'uncertainEpoch': uncertainEpoch},
+          'clock': {'base': 0, 'uncertainEpoch': uncertainEpoch},
           'state': state,
           'inbox': inbox,
         }),

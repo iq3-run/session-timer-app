@@ -7,9 +7,8 @@ import 'package:session_timer/features/completion/completion_time_controller.dar
 import 'package:session_timer/features/flash/flash_points_controller.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/session_plan/session_plan_controller.dart';
-import 'package:session_timer/features/stopwatch/stopwatch_controller.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
-import 'package:session_timer/features/timer/timer_controller.dart';
+import 'package:session_timer/features/timing/timing_controller.dart';
 
 const saveFailedMessage = '保存できませんでした。もう一度お試しください';
 const loadFailedMessage = '保存済みのデータを読み込めませんでした';
@@ -79,8 +78,7 @@ class _PersistenceErrorToastState extends ConsumerState<PersistenceErrorToast> {
     _listen(sessionEventControllerProvider);
     _listen(sessionPlanControllerProvider);
     _listen(flashPointsControllerProvider);
-    _listen(stopwatchControllerProvider);
-    _listen(timerControllerProvider);
+    _listen(timingControllerProvider);
     _listen(completionTimeControllerProvider);
 
     final message = _message;

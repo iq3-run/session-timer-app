@@ -85,7 +85,9 @@ class TimedTimer {
 
   factory TimedTimer.fromJson(Map<String, Object?> json) => TimedTimer(
     mode: timerModeNamed(json['mode']),
-    deadlineT: _int(json['deadlineT']),
+    // Below zero for a linked timer shorter than the elapsed time, soon after
+    // the device started.
+    deadlineT: _signedInt(json['deadlineT']),
     uncertain: _flag(json, 'uncertain'),
   );
 
@@ -175,10 +177,18 @@ int timerNumber(Object? name) {
   return number;
 }
 
-int? _int(Object? value) => switch (value) {
+int? _int(Object? value) {
+  final number = _signedInt(value);
+  if (number != null && number < 0) {
+    throw FormatException('negative number: $value');
+  }
+  return number;
+}
+
+int? _signedInt(Object? value) => switch (value) {
   null => null,
-  final int number when number >= 0 => number,
-  _ => throw FormatException('not a whole, non-negative number: $value'),
+  final int number => number,
+  _ => throw FormatException('not a whole number: $value'),
 };
 
 bool _flag(Map<String, Object?> json, String key) {

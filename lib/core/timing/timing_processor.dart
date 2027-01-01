@@ -11,9 +11,12 @@ sealed class TimingResult {
 
 /// Every pending operation is reflected in [state].
 final class TimingApplied extends TimingResult {
-  const TimingApplied(this.state);
+  const TimingApplied(this.state, {required this.base});
 
   final TimingState state;
+
+  /// `T = elapsed + base`, as of the document the state came from.
+  final int base;
 }
 
 /// The stored data cannot be used, and has been left as it is.
@@ -83,14 +86,15 @@ class TimingProcessor {
       return TimingUnavailable(StoreCorrupt(error.message));
     }
     final state = pending.apply();
-    if (identical(state, pending.stored)) return TimingApplied(state);
+    final applied = TimingApplied(state, base: pending.base);
+    if (identical(state, pending.stored)) return applied;
     final committed = await _store.commit(
       storeId: pending.storeId,
       revision: pending.revision,
       state: state.toJson(),
       processed: pending.sequences,
     );
-    return committed ? TimingApplied(state) : null;
+    return committed ? applied : null;
   }
 }
 
@@ -99,6 +103,7 @@ class _Pending {
   _Pending._(Map<String, Object?> document)
     : storeId = _as<String>(document['storeId']),
       revision = _as<int>(document['revision']),
+      base = _as<int>(_as<Map<String, Object?>>(document['clock'])['base']),
       epoch = _as<int>(
         _as<Map<String, Object?>>(document['clock'])['uncertainEpoch'],
       ),
@@ -119,6 +124,7 @@ class _Pending {
 
   final String storeId;
   final int revision;
+  final int base;
   final int epoch;
   final TimingState stored;
   final List<Map<String, Object?>> inbox;

@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/clock/duration_format.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
-import 'package:session_timer/features/stopwatch/stopwatch_controller.dart';
 import 'package:session_timer/features/stopwatch/stopwatch_state.dart';
+import 'package:session_timer/features/timing/timing_controller.dart';
+import 'package:session_timer/features/timing/timing_notice.dart';
+import 'package:session_timer/features/timing/timing_view.dart';
 
 const _tickInterval = Duration(milliseconds: 100);
 
@@ -15,8 +17,9 @@ class StopwatchSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(stopwatchControllerProvider).value;
-    final notifier = ref.read(stopwatchControllerProvider.notifier);
+    final view = ref.watch(timingControllerProvider).value;
+    final notifier = ref.read(timingControllerProvider.notifier);
+    final state = view?.stopwatchAt(DateTime.now());
 
     return Container(
       padding: const EdgeInsets.only(top: 8),
@@ -30,13 +33,15 @@ class StopwatchSection extends ConsumerWidget {
             // text itself paints — without this, taps landing in the
             // padding or between lines are silently ignored.
             behavior: HitTestBehavior.opaque,
-            onTap: notifier.toggle,
-            onDoubleTap: notifier.resetAndRestart,
-            onLongPress: notifier.reset,
+            onTap: notifier.toggleStopwatch,
+            onDoubleTap: notifier.restartStopwatch,
+            onLongPress: notifier.resetStopwatch,
             child: Column(
               children: [
                 Text(_label(state), style: SessionTimerTextStyles.label),
-                _ElapsedTime(state: state),
+                _ElapsedTime(view: view),
+                if (view?.state.stopwatch.uncertain ?? false)
+                  const UncertainNotice(),
                 const Text(
                   'タップで開始/一時停止・長押しでリセット・ダブルタップでリスタート',
                   style: TextStyle(
@@ -47,6 +52,7 @@ class StopwatchSection extends ConsumerWidget {
               ],
             ),
           ),
+          const TimingUnavailableNotice(),
           // Outside the GestureDetector on purpose: a double-tap recognizer
           // above it would delay this button's tap by the double-tap window
           // and let a quick second tap restart the stopwatch.
@@ -54,7 +60,7 @@ class StopwatchSection extends ConsumerWidget {
             key: const Key('adjustStopwatch'),
             onPressed: state == null
                 ? null
-                : () => _adjust(context, notifier, state),
+                : () => _adjust(context, notifier, view!),
             icon: const Icon(Icons.edit, size: 16),
             label: const Text('経過時間を調整'),
           ),
@@ -65,12 +71,13 @@ class StopwatchSection extends ConsumerWidget {
 
   Future<void> _adjust(
     BuildContext context,
-    StopwatchController notifier,
-    StopwatchState state,
+    TimingController notifier,
+    TimingView view,
   ) async {
     // Truncated to whole seconds and capped, as the dialog shows it, so
     // "unchanged" below means exactly what the user saw.
-    final initial = _dialogValue(state.elapsedAt(DateTime.now()));
+    final now = DateTime.now();
+    final initial = _dialogValue(view.stopwatchAt(now).elapsedAt(now));
     final elapsed = await showDialog<Duration>(
       context: context,
       builder: (_) => _AdjustElapsedDialog(initial: initial),
@@ -88,7 +95,7 @@ class StopwatchSection extends ConsumerWidget {
   }
 
   String _label(StopwatchState? state) {
-    // While SharedPreferences is still loading, `state` is briefly null —
+    // While the store is still loading, `state` is briefly null —
     // treat it the same as the idle state so the label doesn't pop in and
     // shift the layout once loading resolves.
     if (state == null || (!state.isRunning && state.accumulatedMs == 0)) {
@@ -100,9 +107,9 @@ class StopwatchSection extends ConsumerWidget {
 }
 
 class _ElapsedTime extends StatefulWidget {
-  const _ElapsedTime({required this.state});
+  const _ElapsedTime({required this.view});
 
-  final StopwatchState? state;
+  final TimingView? view;
 
   @override
   State<_ElapsedTime> createState() => _ElapsedTimeState();
@@ -132,7 +139,7 @@ class _ElapsedTimeState extends State<_ElapsedTime> {
   // Only ticks at 1/10s while actually running, so the stopwatch's smooth
   // display doesn't cost battery when idle or paused.
   void _syncTicker() {
-    final isRunning = widget.state?.isRunning ?? false;
+    final isRunning = widget.view?.state.stopwatch.isRunning ?? false;
     if (isRunning && _ticker == null) {
       _ticker = Timer.periodic(_tickInterval, (_) {
         if (mounted) setState(() {});
@@ -145,7 +152,9 @@ class _ElapsedTimeState extends State<_ElapsedTime> {
 
   @override
   Widget build(BuildContext context) {
-    final elapsed = widget.state?.elapsedAt(DateTime.now()) ?? Duration.zero;
+    final now = DateTime.now();
+    final elapsed =
+        widget.view?.stopwatchAt(now).elapsedAt(now) ?? Duration.zero;
     return Text(
       formatElapsedTenths(elapsed),
       style: SessionTimerTextStyles.value.copyWith(

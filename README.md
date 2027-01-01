@@ -32,6 +32,8 @@ flutter build apk --debug
 ```
 
 iOSビルドはmacOS環境（またはCI）でのみ確認可能。
+iOSはビルドの確認のみで、公開の対象外。タイマーとストップウォッチは端末の時刻で計るため、
+iOSでは端末の時刻を変えると進み方もずれる。
 
 ### リリース署名（Android）
 
@@ -64,7 +66,7 @@ Play App Signing を利用する前提のため、upload keyを紛失してもPl
 
 ## ディレクトリ構成
 
-機能ごとにIssue単位で段階的に構築する（`plans/`参照）。現時点で実装済みなのは`clock/`・`core/theme/`・`completion/`・`targets/`・`stopwatch/`・`timer/`・`flash/`・`notifications/`・`settings/`（フラッシュポイントの追加/削除・フラッシュ/通知トグル・NTP時刻同期）・`schedule/`（セッションスケジュール管理・A/B日程・週末間日数計算・○日前の通知設定）・`session_plan/`（1日のセッションの流れの事前登録・完了時刻/指定時刻への自動反映）・`home_widget/`（Androidホーム画面ウィジェットへのデータ同期、Android向けのみ）。
+機能ごとにIssue単位で段階的に構築する（`plans/`参照）。現時点で実装済みなのは`clock/`・`core/theme/`・`completion/`・`targets/`・`stopwatch/`・`timer/`・`timing/`・`flash/`・`notifications/`・`settings/`（フラッシュポイントの追加/削除・フラッシュ/通知トグル・NTP時刻同期）・`schedule/`（セッションスケジュール管理・A/B日程・週末間日数計算・○日前の通知設定）・`session_plan/`（1日のセッションの流れの事前登録・完了時刻/指定時刻への自動反映）・`home_widget/`（Androidホーム画面ウィジェットへのデータ同期、Android向けのみ）。
 
 ```text
 lib/
@@ -77,6 +79,7 @@ lib/
     targets/     # 指定時刻リスト
     stopwatch/   # ストップウォッチ
     timer/       # 単独カウントダウンタイマー
+    timing/      # タイマーとストップウォッチの状態（保存層は packages/timing_store）
     flash/       # フラッシュ演出・キューイング
     notifications/ # フラッシュポイントと、セッションの○日前の端末通知スケジューリング（チャンネルは別）
     settings/    # 設定シート（フラッシュポイント・通知・NTP・ライセンス一覧など）

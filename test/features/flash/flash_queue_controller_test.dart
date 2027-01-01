@@ -14,8 +14,10 @@ import 'package:session_timer/features/flash/flash_queue_controller.dart';
 import 'package:session_timer/features/notifications/notification_service.dart';
 import 'package:session_timer/features/targets/time_target.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
-import 'package:session_timer/features/timer/timer_controller.dart';
 import 'package:session_timer/features/timer/timer_state.dart';
+import 'package:session_timer/features/timing/timing_controller.dart';
+
+import '../../support/timing.dart';
 
 class _FixedCompletionController extends CompletionTimeController {
   _FixedCompletionController(this._value);
@@ -38,13 +40,6 @@ class _FixedTargetsController extends TimeTargetsController {
   final List<TimeTarget> _value;
   @override
   Future<List<TimeTarget>> build() async => _value;
-}
-
-class _FixedTimerController extends TimerController {
-  _FixedTimerController(this._value);
-  final TimerState _value;
-  @override
-  Future<TimerState> build() async => _value;
 }
 
 class _FixedFlashPointsController extends FlashPointsController {
@@ -98,9 +93,7 @@ Future<ProviderContainer> _buildContainer({
       timeTargetsControllerProvider.overrideWith(
         () => _FixedTargetsController(targets),
       ),
-      timerControllerProvider.overrideWith(
-        () => _FixedTimerController(timer),
-      ),
+      ...fixedTiming(timer),
       flashPointsControllerProvider.overrideWith(
         () => _FixedFlashPointsController(flashPoints),
       ),
@@ -111,7 +104,7 @@ Future<ProviderContainer> _buildContainer({
   // test's data instead of racing its own loading state.
   await container.read(completionTimeControllerProvider.future);
   await container.read(timeTargetsControllerProvider.future);
-  await container.read(timerControllerProvider.future);
+  await container.read(timingControllerProvider.future);
   await container.read(flashPointsControllerProvider.future);
   // Keep the queue controller (and therefore nowProvider) subscribed for the
   // whole test, matching the always-on widget tree in the real app.
@@ -203,6 +196,60 @@ void main() {
 
       expect(service.cancelledEventIds, hasLength(1));
     });
+  });
+
+  test('a queued timer flash follows a new NTP offset', () async {
+    final clock = StreamController<DateTime>.broadcast();
+    addTearDown(clock.close);
+    final target = DateTime(2099, 1, 1, 12);
+    final timerTarget = target.add(const Duration(seconds: 2));
+    var offset = Duration.zero;
+    final container = ProviderContainer(
+      overrides: [
+        appInForegroundProvider.overrideWithValue(() => false),
+        nowProvider.overrideWith((ref) => clock.stream),
+        completionTimeControllerProvider.overrideWith(
+          () => _FixedCompletionController(const CompletionTimeState()),
+        ),
+        timeTargetsControllerProvider.overrideWith(
+          () => _FixedTargetsController([
+            TimeTarget(id: 't1', epochMs: target.millisecondsSinceEpoch),
+          ]),
+        ),
+        ...fixedTiming(
+          TimerState(targetEpochMs: timerTarget.millisecondsSinceEpoch),
+          now: target,
+          correctedNow: () => target.add(offset),
+        ),
+        flashPointsControllerProvider.overrideWith(
+          () => _FixedFlashPointsController(const []),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(completionTimeControllerProvider.future);
+    await container.read(timeTargetsControllerProvider.future);
+    await container.read(timingControllerProvider.future);
+    await container.read(flashPointsControllerProvider.future);
+    container.listen(flashQueueControllerProvider, (_, _) {});
+    final openBoth = target.subtract(const Duration(milliseconds: 500));
+
+    await _tick(clock, openBoth);
+    // The queue is built with the old offset before it changes.
+    expect(
+      container.read(flashQueueControllerProvider).active?.id,
+      startsWith('target:'),
+    );
+    offset = const Duration(seconds: 10);
+    await _tick(clock, openBoth.add(const Duration(milliseconds: 1)));
+    // Reading rebuilds the queue with the tick before it is advanced.
+    container.read(flashQueueControllerProvider);
+    container.read(flashQueueControllerProvider.notifier).advance();
+
+    expect(
+      container.read(flashQueueControllerProvider).active?.instant,
+      timerTarget.add(const Duration(seconds: 10)),
+    );
   });
 
   group('FlashQueueController.dropElapsed', () {
@@ -455,9 +502,7 @@ void main() {
             timeTargetsControllerProvider.overrideWith(
               () => _FixedTargetsController(const []),
             ),
-            timerControllerProvider.overrideWith(
-              () => _FixedTimerController(const TimerState()),
-            ),
+            ...fixedTiming(const TimerState()),
             flashPointsControllerProvider.overrideWith(
               () => _FixedFlashPointsController(const []),
             ),
@@ -466,7 +511,7 @@ void main() {
         addTearDown(container.dispose);
         await container.read(completionTimeControllerProvider.future);
         await container.read(timeTargetsControllerProvider.future);
-        await container.read(timerControllerProvider.future);
+        await container.read(timingControllerProvider.future);
         await container.read(flashPointsControllerProvider.future);
         container.listen(flashQueueControllerProvider, (_, _) {});
         final id = 'completion:${target.millisecondsSinceEpoch}:0';
@@ -546,9 +591,7 @@ void main() {
                 ),
               ]),
             ),
-            timerControllerProvider.overrideWith(
-              () => _FixedTimerController(const TimerState()),
-            ),
+            ...fixedTiming(const TimerState()),
             flashPointsControllerProvider.overrideWith(
               () => flashPointsController,
             ),
@@ -557,7 +600,7 @@ void main() {
         addTearDown(container.dispose);
         await container.read(completionTimeControllerProvider.future);
         await container.read(timeTargetsControllerProvider.future);
-        await container.read(timerControllerProvider.future);
+        await container.read(timingControllerProvider.future);
         await container.read(flashPointsControllerProvider.future);
         container.listen(flashQueueControllerProvider, (_, _) {});
 

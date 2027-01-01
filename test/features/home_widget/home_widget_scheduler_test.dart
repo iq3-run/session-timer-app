@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:session_timer/core/timing/preferences_timing_store.dart';
 import 'package:session_timer/features/completion/completion_time_controller.dart';
 import 'package:session_timer/features/completion/completion_time_state.dart';
 import 'package:session_timer/features/home_widget/home_widget_gateway.dart';
@@ -12,15 +12,15 @@ import 'package:session_timer/features/home_widget/home_widget_sync_service.dart
 import 'package:session_timer/features/schedule/session_event.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/schedule/session_schedule_book.dart';
-import 'package:session_timer/features/stopwatch/stopwatch_controller.dart';
 import 'package:session_timer/features/stopwatch/stopwatch_state.dart';
 import 'package:session_timer/features/targets/time_target.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
-import 'package:session_timer/features/timer/timer_controller.dart';
 import 'package:session_timer/features/timer/timer_state.dart';
+import 'package:session_timer/features/timing/timing_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
+import '../../support/timing.dart';
 import '../schedule/read_events.dart';
 
 class _PendingTargets extends TimeTargetsController {
@@ -61,7 +61,7 @@ class _RecordingHomeWidgetGateway implements HomeWidgetGateway {
 
 void main() {
   testWidgets(
-    'app resume reloads the stopwatch and timer controllers from disk, '
+    'app resume reads the stopwatch and timer again from the store, '
     'picking up a change the widget background isolate made while this '
     'app was backgrounded',
     (tester) async {
@@ -77,25 +77,21 @@ void main() {
           ),
         ),
       );
-      await container.read(stopwatchControllerProvider.future);
-      await container.read(timerControllerProvider.future);
+      await container.read(timingControllerProvider.future);
       final targetEpochMs = DateTime.now()
           .add(const Duration(minutes: 5))
           .millisecondsSinceEpoch;
 
-      // Written straight to the backing store, bypassing both
-      // controllers' `_lastGood` caches — simulates a write that landed
-      // on disk from the widget's background isolate while this app was
-      // backgrounded (see stopwatch_widget_callback.dart).
-      await SharedPreferencesStorePlatform.instance.setValue(
-        'String',
-        'flutter.$stopwatchStateJsonKey',
-        jsonEncode(const StopwatchState(accumulatedMs: 9191).toJson()),
+      // Written straight to the backing store, as a widget's background
+      // isolate would while this app was backgrounded.
+      final written = timingPrefs(
+        stopwatch: const StopwatchState(accumulatedMs: 9191),
+        timer: TimerState(targetEpochMs: targetEpochMs),
       );
       await SharedPreferencesStorePlatform.instance.setValue(
         'String',
-        'flutter.$timerStateJsonKey',
-        jsonEncode({'targetEpochMs': targetEpochMs, 'mode': 'normal'}),
+        'flutter.$preferencesTimingStoreKey',
+        written[preferencesTimingStoreKey]!,
       );
 
       tester.binding.handleAppLifecycleStateChanged(
@@ -104,12 +100,9 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      final stopwatch = await container.read(
-        stopwatchControllerProvider.future,
-      );
-      final timer = await container.read(timerControllerProvider.future);
-      expect(stopwatch.accumulatedMs, 9191);
-      expect(timer.targetEpochMs, targetEpochMs);
+      final state = container.read(timingControllerProvider).value!.state;
+      expect(state.stopwatch.accumulatedMs, 9191);
+      expect(state.timer(1).deadlineT, targetEpochMs);
     },
   );
 
@@ -131,12 +124,12 @@ void main() {
           ),
         ),
       );
-      await container.read(timerControllerProvider.future);
+      await container.read(timingControllerProvider.future);
       gateway.updatedAndroidNames.clear();
 
       await container
-          .read(timerControllerProvider.notifier)
-          .start(TimerMode.normal, const Duration(minutes: 5));
+          .read(timingControllerProvider.notifier)
+          .startTimer(TimerMode.normal, const Duration(minutes: 5));
       await tester.pump();
 
       expect(gateway.updatedAndroidNames, contains(timerWidgetAndroidName));

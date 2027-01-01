@@ -2,8 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:session_timer/features/home_widget/home_widget_gateway.dart';
 import 'package:session_timer/features/home_widget/home_widget_sync_service.dart';
-import 'package:session_timer/features/stopwatch/stopwatch_controller.dart';
-import 'package:session_timer/features/timer/timer_controller.dart';
+import 'package:session_timer/features/timing/timing_controller.dart';
 
 /// Called by `home_widget`'s background Dart isolate when the stopwatch
 /// widget's toggle/reset button is tapped (see `StopwatchWidgetProvider.kt`
@@ -28,7 +27,9 @@ Future<void> stopwatchWidgetBackgroundCallback(Uri? uri) async {
 }
 
 Future<void> _applyAction(ProviderContainer container, Uri? uri) async {
-  final notifier = container.read(stopwatchControllerProvider.notifier);
+  final notifier = container.read(timingControllerProvider.notifier);
+  // Whatever the URI says, pick up what is pending and load the state.
+  await notifier.refresh();
   // For "homewidget://stopwatch/toggle", the action is the first *path*
   // segment ("toggle"), not `uri.host` (which is "stopwatch" — the
   // authority component of this URI, not the action).
@@ -37,36 +38,26 @@ Future<void> _applyAction(ProviderContainer container, Uri? uri) async {
       : null;
   switch (action) {
     case 'toggle':
-      await notifier.toggle();
+      await notifier.toggleStopwatch();
     case 'reset':
-      await notifier.reset();
+      await notifier.resetStopwatch();
   }
 }
 
-/// Pushes the just-mutated state straight to the widget's own data store and
-/// redraws it immediately, rather than waiting for the app to next come to
-/// the foreground and have `HomeWidgetScheduler` do it.
+/// Pushes the just-changed state straight to the widgets' own data store,
+/// rather than waiting for the app to next come to the foreground. The timer
+/// is pushed too, as resetting the stopwatch resets it.
 ///
-/// The NTP offset is read back from the widget's own store (already kept
-/// current by `HomeWidgetScheduler` while the app runs) instead of through
-/// `ntpOffsetMsProvider` — that provider's backing `NtpSyncController`
-/// starts every fresh isolate at an unsynced `offsetMs: 0` and deliberately
-/// never fetches over the network on `build()`, so reading it here would
-/// silently drop whatever offset the foreground app last resolved.
-///
-/// Also pushes the timer's state: `reset()` cascades into
-/// `TimerController.reset()` too (see `StopwatchController.reset`'s own
-/// doc comment), so a timer widget left stale by that cascade needs
-/// redrawing here as well, not just this stopwatch widget.
+/// The NTP offset is read back from the widget's own store (kept current while
+/// the app runs): in a fresh isolate `ntpOffsetMsProvider` is still unsynced.
 Future<void> _pushUpdatedStateToWidget(ProviderContainer container) async {
-  final stopwatchState = await container.read(
-    stopwatchControllerProvider.future,
-  );
-  final timerState = await container.read(timerControllerProvider.future);
+  final view = container.read(timingControllerProvider).value;
+  if (view == null) return;
   final gateway = container.read(homeWidgetGatewayProvider);
   final rawOffsetMs = await gateway.getWidgetData(ntpOffsetMsKey);
   final ntpOffsetMs = int.tryParse(rawOffsetMs ?? '') ?? 0;
   final syncService = container.read(homeWidgetSyncServiceProvider);
-  await syncService.syncStopwatch(stopwatchState, ntpOffsetMs);
-  await syncService.syncTimer(timerState, ntpOffsetMs);
+  final now = DateTime.now();
+  await syncService.syncStopwatch(view.stopwatchAt(now), ntpOffsetMs);
+  await syncService.syncTimer(view.timerAt(now), ntpOffsetMs);
 }

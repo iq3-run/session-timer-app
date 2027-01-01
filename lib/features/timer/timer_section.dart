@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/clock/duration_format.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
 import 'package:session_timer/features/flash/flash_legible_text.dart';
-import 'package:session_timer/features/timer/timer_controller.dart';
 import 'package:session_timer/features/timer/timer_label.dart';
 import 'package:session_timer/features/timer/timer_setup_sheet.dart';
 import 'package:session_timer/features/timer/timer_state.dart';
+import 'package:session_timer/features/timing/timing_controller.dart';
+import 'package:session_timer/features/timing/timing_notice.dart';
+import 'package:session_timer/features/timing/timing_view.dart';
 
 const _tickInterval = Duration(seconds: 1);
 
@@ -17,22 +19,23 @@ class TimerSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(timerControllerProvider).value;
-    final notifier = ref.read(timerControllerProvider.notifier);
+    final view = ref.watch(timingControllerProvider).value;
+    final notifier = ref.read(timingControllerProvider.notifier);
     return Column(
       children: [
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => _openSetup(context, ref),
-          onLongPress: notifier.reset,
+          onLongPress: notifier.resetTimer,
           child: Container(
             padding: const EdgeInsets.only(top: 8),
             decoration: const BoxDecoration(
               border: Border(top: BorderSide(color: SessionTimerColors.line)),
             ),
-            child: _TimerBody(state: state),
+            child: _TimerBody(view: view),
           ),
         ),
+        const TimingUnavailableNotice(),
         const SizedBox(height: 8),
         const Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -54,15 +57,15 @@ class TimerSection extends ConsumerWidget {
     );
     if (result == null) return;
     await ref
-        .read(timerControllerProvider.notifier)
-        .start(result.mode, result.duration);
+        .read(timingControllerProvider.notifier)
+        .startTimer(result.mode, result.duration);
   }
 }
 
 class _TimerBody extends StatefulWidget {
-  const _TimerBody({required this.state});
+  const _TimerBody({required this.view});
 
-  final TimerState? state;
+  final TimingView? view;
 
   @override
   State<_TimerBody> createState() => _TimerBodyState();
@@ -93,7 +96,7 @@ class _TimerBodyState extends State<_TimerBody> {
   // current-time/completion/targets displays tick on — only runs while a
   // timer is actually running, matching StopwatchSection's _ElapsedTime.
   void _syncTicker() {
-    final isRunning = widget.state?.isRunning ?? false;
+    final isRunning = widget.view?.state.timer(1).isSet ?? false;
     if (isRunning && _ticker == null) {
       _ticker = Timer.periodic(_tickInterval, (_) {
         if (mounted) setState(() {});
@@ -106,8 +109,8 @@ class _TimerBodyState extends State<_TimerBody> {
 
   @override
   Widget build(BuildContext context) {
-    final state = widget.state;
     final now = DateTime.now();
+    final state = widget.view?.timerAt(now);
     final isOverdue = state != null && state.isOverdueAt(now);
     return Column(
       children: [
@@ -120,6 +123,8 @@ class _TimerBodyState extends State<_TimerBody> {
             color: SessionTimerColors.muted,
           ),
         ),
+        if (widget.view?.state.timer(1).uncertain ?? false)
+          const UncertainNotice(),
       ],
     );
   }
@@ -148,7 +153,7 @@ class _QuickAddButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final notifier = ref.read(timerControllerProvider.notifier);
+    final notifier = ref.read(timingControllerProvider.notifier);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => notifier.addTime(amount),
