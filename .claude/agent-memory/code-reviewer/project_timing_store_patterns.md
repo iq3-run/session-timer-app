@@ -21,3 +21,4 @@ Widgets on the store (PR-B 4a, reviewed 2027-01-01 JST). Checked, do not re-deri
 - home_widget 0.11.0 has an empty library manifest: removing the app's `<receiver>` entry really removes that component.
 - "Unstaged changes are line-ending noise" can be false: compare with `git.exe diff --ignore-space-at-eol` (an unstaged `dart format` fix was found this way).
 - Old timing keys (2 app prefs, 3 home_widget) are deleted at launch, not migrated; list verified against origin/main history. home_widget 0.11.0 `saveWidgetData(key, null)` really removes the key (verified in plugin Kotlin).
+- `toggleStopwatch` is the only controller action that reads state to choose its operation (reviewed 2027-01-01 JST); all others, and widget buttons, record explicit actions resolved at their own `t`. It previews the inbox only while `_unapplied`, which only `_send` sets: a failed `build`/`refresh` commit does not.

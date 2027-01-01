@@ -65,6 +65,19 @@ class TimingProcessor {
     return const TimingBusy();
   }
 
+  /// The state the recorded operations lead to, without saving it; null when
+  /// the stored data cannot be used.
+  Future<TimingApplied?> preview() async {
+    final snapshot = await _store.snapshot();
+    if (snapshot is! StoreReady) return null;
+    try {
+      final pending = _Pending.read(snapshot.document);
+      return TimingApplied(pending.apply(), base: pending.base);
+    } on FormatException {
+      return null;
+    }
+  }
+
   Future<TimingResult> _processRecorded() async {
     try {
       return await process();

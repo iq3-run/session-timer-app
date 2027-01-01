@@ -127,7 +127,7 @@ class TimingController extends AsyncNotifier<TimingView> {
     return _queue.run(() async {
       if (!ref.mounted) return;
       try {
-        // The task may decide by the current state, so that has to be current.
+        // So that what it recorded is saved before anything follows.
         if (_unapplied) await _applyRecorded();
         await task();
       } on Object catch (error, stack) {
@@ -143,12 +143,26 @@ class TimingController extends AsyncNotifier<TimingView> {
     // user to try again would apply it twice.
     if (sent.accepted && sent.result is TimingBusy) {
       _unapplied = true;
+      await _showRecorded();
       _retryLater(_maxRetries);
       return;
     }
     _publish(sent.result);
     if (!sent.accepted && sent.result is TimingApplied) {
       throw StateError('too many pending operations');
+    }
+  }
+
+  /// Shows what was recorded although it is not saved yet, so that the next
+  /// press is decided by what is on the screen.
+  Future<void> _showRecorded() async {
+    try {
+      final recorded = await _processor.preview();
+      if (recorded != null && ref.mounted) {
+        state = AsyncData(_view(recorded));
+      }
+    } on Object catch (error) {
+      debugPrint('TimingController: cannot preview: $error');
     }
   }
 

@@ -191,7 +191,8 @@ void main() {
     failNextCommit(store);
 
     await controllerOf(container).toggleStopwatch();
-    expect(isRunning(container), isFalse);
+    expect(isRunning(container), isTrue);
+    expect(store.inbox, isNotEmpty);
     await Future<void>.delayed(const Duration(milliseconds: 1500));
 
     expect(isRunning(container), isTrue);
@@ -207,6 +208,25 @@ void main() {
 
     await controllerOf(container).toggleStopwatch();
 
+    expect(isRunning(container), isFalse);
+    expect(store.inbox, isEmpty);
+  });
+
+  test('operations keep their meaning while nothing can be applied', () async {
+    final store = FakeTimingStore();
+    final container = openWith(store);
+    await container.read(timingControllerProvider.future);
+    store.beforeCommit = () async =>
+        throw PlatformException(code: 'timing_store');
+
+    await controllerOf(container).toggleStopwatch();
+    expect(isRunning(container), isTrue);
+    await controllerOf(container).toggleStopwatch();
+
+    expect(isRunning(container), isFalse);
+    expect(store.inbox.map((o) => o['action']), ['start', 'pause']);
+    store.beforeCommit = null;
+    await controllerOf(container).refresh();
     expect(isRunning(container), isFalse);
     expect(store.inbox, isEmpty);
   });
