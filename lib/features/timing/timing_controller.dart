@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:session_timer/core/async/serial_queue.dart';
@@ -30,20 +32,28 @@ final timingControllerProvider =
 /// A smaller move of the wall clock against `T` is not worth redoing anything.
 const _clockChangeThresholdMs = 1000;
 
+const _retryDelay = Duration(seconds: 1);
+const _maxRetries = 5;
+
 /// The stopwatch and the timer, as one stored value.
 class TimingController extends AsyncNotifier<TimingView> {
   final _queue = SerialQueue();
   int? _wallMinusT;
   int _clockChanges = 0;
 
+  /// An operation was recorded but is not in the state yet.
+  bool _unapplied = false;
+  Timer? _retry;
+
   TimingPlatform get _platform => ref.read(timingPlatformProvider);
 
   TimingProcessor get _processor => TimingProcessor(_platform.store);
 
   @override
-  Future<TimingView> build() => _queue.run(() async {
-    return _view(await _processor.process());
-  });
+  Future<TimingView> build() {
+    ref.onDispose(() => _retry?.cancel());
+    return _queue.run(() async => _view(await _processor.process()));
+  }
 
   Future<void> toggleStopwatch() => _run(() {
     final running = state.value?.state.stopwatch.isRunning ?? false;
@@ -117,6 +127,8 @@ class TimingController extends AsyncNotifier<TimingView> {
     return _queue.run(() async {
       if (!ref.mounted) return;
       try {
+        // The task may decide by the current state, so that has to be current.
+        if (_unapplied) await _applyRecorded();
         await task();
       } on Object catch (error, stack) {
         debugPrint('TimingController: $error');
@@ -129,15 +141,46 @@ class TimingController extends AsyncNotifier<TimingView> {
     final sent = await _processor.send(operation);
     // Recorded but not applied yet: the next run applies it, and asking the
     // user to try again would apply it twice.
-    if (sent.accepted && sent.result is TimingBusy) return;
+    if (sent.accepted && sent.result is TimingBusy) {
+      _unapplied = true;
+      _retryLater(_maxRetries);
+      return;
+    }
     _publish(sent.result);
     if (!sent.accepted && sent.result is TimingApplied) {
       throw StateError('too many pending operations');
     }
   }
 
+  /// Quiet on failure: the operation is recorded, so there is nothing for the
+  /// user to redo.
+  Future<void> _applyRecorded() async {
+    try {
+      final result = await _processor.process();
+      if (result is TimingApplied) _publish(result);
+    } on Object catch (error) {
+      debugPrint('TimingController: not applied yet: $error');
+    }
+  }
+
+  void _retryLater(int attempts) {
+    _retry?.cancel();
+    if (attempts == 0 || !ref.mounted) return;
+    _retry = Timer(_retryDelay, () {
+      unawaited(
+        _queue.run(() async {
+          if (!ref.mounted || !_unapplied) return;
+          await _applyRecorded();
+          if (_unapplied) _retryLater(attempts - 1);
+        }),
+      );
+    });
+  }
+
   void _publish(TimingResult result) {
-    if (ref.mounted) state = AsyncData(_view(result));
+    if (!ref.mounted) return;
+    state = AsyncData(_view(result));
+    _unapplied = false;
   }
 
   TimingView _view(TimingResult result) => switch (result) {

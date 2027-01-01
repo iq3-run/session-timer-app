@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:session_timer/features/completion/completion_time_controller.dart';
@@ -16,7 +17,9 @@ import 'package:session_timer/features/targets/time_target.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
 import 'package:session_timer/features/timer/timer_state.dart';
 import 'package:session_timer/features/timing/timing_controller.dart';
+import 'package:session_timer/features/timing/timing_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timing_store/timing_store.dart';
 
 import '../../support/timing.dart';
 
@@ -37,6 +40,13 @@ class _PendingCompletionController extends CompletionTimeController {
 class _ThrowingScheduleController extends SessionEventController {
   @override
   Future<SessionScheduleBook> build() async => throw StateError('load failed');
+}
+
+class _FailingTimingController extends TimingController {
+  _FailingTimingController(this._error);
+  final Exception _error;
+  @override
+  Future<TimingView> build() async => throw _error;
 }
 
 class _ThrowingTargetsController extends TimeTargetsController {
@@ -269,6 +279,68 @@ void main() {
       );
 
       expect(container.read(notificationCandidateEventsProvider), isNull);
+    });
+  });
+
+  test('the stopwatch alone does not register anything again', () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    var changes = 0;
+    container.listen(notificationCandidateEventsProvider, (_, _) => changes++);
+    await container.read(completionTimeControllerProvider.future);
+    await container.read(timeTargetsControllerProvider.future);
+    await container.read(timingControllerProvider.future);
+    await container.read(flashPointsControllerProvider.future);
+    await container.read(sessionEventControllerProvider.future);
+    await container.read(advanceNotificationSettingsControllerProvider.future);
+    await container.pump();
+    final timing = container.read(timingControllerProvider.notifier);
+    changes = 0;
+
+    await timing.toggleStopwatch();
+    await timing.refresh();
+    await container.pump();
+    expect(changes, 0);
+
+    await timing.startTimer(TimerMode.normal, const Duration(minutes: 5));
+    await container.pump();
+    expect(changes, 1);
+  });
+
+  group('when the first load of the timer fails', () {
+    Future<List<FlashEvent>?> eventsAfter(Exception error) async {
+      final container = ProviderContainer(
+        overrides: [
+          timingControllerProvider.overrideWith(
+            () => _FailingTimingController(error),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(notificationCandidateEventsProvider, (_, _) {});
+      await expectLater(
+        container.read(timingControllerProvider.future),
+        throwsA(anything),
+      );
+      await container.read(completionTimeControllerProvider.future);
+      await container.read(timeTargetsControllerProvider.future);
+      await container.read(flashPointsControllerProvider.future);
+      await container.read(sessionEventControllerProvider.future);
+      await container.read(
+        advanceNotificationSettingsControllerProvider.future,
+      );
+      await container.pump();
+      return container.read(notificationCandidateEventsProvider);
+    }
+
+    test('what is registered is left alone', () async {
+      expect(await eventsAfter(PlatformException(code: 'busy')), isNull);
+    });
+
+    test('unusable data does not hold back the others', () async {
+      const error = TimingUnavailableException(StoreCorrupt('broken'));
+
+      expect(await eventsAfter(error), isEmpty);
     });
   });
 

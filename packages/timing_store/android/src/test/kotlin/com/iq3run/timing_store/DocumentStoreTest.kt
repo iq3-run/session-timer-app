@@ -5,6 +5,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.Executors
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,6 +41,16 @@ class DocumentStoreTest {
     }
 
     private fun document() = assertIs<Snapshot.Ready>(store.snapshot()).document
+
+    /** Fails when any of [tasks] throws, which a plain thread would swallow. */
+    private fun runConcurrently(tasks: List<() -> Unit>) {
+        val pool = Executors.newFixedThreadPool(tasks.size)
+        try {
+            tasks.map { pool.submit(it) }.forEach { it.get() }
+        } finally {
+            pool.shutdown()
+        }
+    }
 
     private fun append() = store.append("timer", "timer-1", "start", JSONObject())
 
@@ -80,6 +91,16 @@ class DocumentStoreTest {
         append()
 
         assertEquals(false, commit(read))
+    }
+
+    @Test
+    fun `commit is refused when the clock turned uncertain since the read`() {
+        now = now.copy(bootCount = null)
+        val read = document()
+        now = now.copy(wall = now.wall + 60_000)
+
+        assertEquals(false, commit(read))
+        assertEquals(1, document().getJSONObject("clock").getInt("uncertainEpoch"))
     }
 
     @Test
@@ -225,8 +246,8 @@ class DocumentStoreTest {
     @Test
     fun `commits racing with appends lose nothing`() {
         val processed = mutableSetOf<Long>()
-        val writer = Thread { repeat(50) { append() } }
-        val reader = Thread {
+        val writer = { repeat(50) { append() } }
+        val reader = {
             repeat(50) {
                 val read = document()
                 val inbox = read.getJSONArray("inbox")
@@ -235,8 +256,7 @@ class DocumentStoreTest {
             }
         }
 
-        listOf(writer, reader).forEach { it.start() }
-        listOf(writer, reader).forEach { it.join() }
+        runConcurrently(listOf(writer, reader))
 
         val pending = document().getJSONArray("inbox")
         val left = (0 until pending.length()).map { pending.getJSONObject(it).getLong("seq") }
@@ -245,10 +265,7 @@ class DocumentStoreTest {
 
     @Test
     fun `concurrent appends are all kept`() {
-        val threads = List(8) { Thread { repeat(10) { append() } } }
-
-        threads.forEach { it.start() }
-        threads.forEach { it.join() }
+        runConcurrently(List(8) { { repeat(10) { append() } } })
 
         assertEquals(81, document().getLong("nextSeq"))
     }

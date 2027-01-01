@@ -127,7 +127,8 @@ class DocumentStore(private val file: File, private val env: StoreEnvironment) {
         if (!restored.rebooted && !restored.uncertain) return
         clock.put("base", restored.base)
         if (restored.uncertain) clock.put("uncertainEpoch", clock.getInt("uncertainEpoch") + 1)
-        save(doc)
+        // A new revision, so that a state worked out before this is not committed.
+        saveContent(doc)
     }
 
     private fun checkpointOf(clock: JSONObject): Checkpoint {

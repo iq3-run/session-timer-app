@@ -14,6 +14,8 @@ Found in the first review of the plugin (2027-01-01 JST, branch claude/timing-st
 - `T` is small (about device uptime, not epoch) but test doubles use the wall clock as `T`. `deadlineT` may be negative and is read as signed. Check any `t - something` that is persisted with a small `T`.
 - `TimingView` has value equality, so a refresh with nothing new notifies no listener; `clockChanges` breaks equality when the device clock moved by more than a second, so that wall-clock instants are worked out again.
 - The inbox can hold operations recorded before a reboot (widget taps with Dart not run), so anything that depends on "before or after the reboot" must be decided per operation, not per processing run.
+- Notification candidates watch a `select` of the timer's instants only (deadline, base, clockChanges, first-load pending), on purpose: rescheduling drops late inexact alarms. A new input of timer events must be added to that record.
+- `timingControllerProvider` has `retry: null`, so a failed first load recovers only on resume or a user operation.
 
 Widgets on the store (PR-B 4a, reviewed 2027-01-01 JST). Checked, do not re-derive: Chronometer base math in `TimingWidgetState`, per-button PendingIntent identity (data URI), commit revision check gives apply-once.
 - home_widget 0.11.0 has an empty library manifest: removing the app's `<receiver>` entry really removes that component.

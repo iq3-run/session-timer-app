@@ -10,6 +10,7 @@ import 'package:session_timer/features/notifications/advance_notification_settin
 import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
 import 'package:session_timer/features/timing/timing_controller.dart';
+import 'package:session_timer/features/timing/timing_view.dart';
 
 /// The full set of instants that should get a scheduled device
 /// notification — the three sources `FlashQueueController` animates plus
@@ -22,11 +23,14 @@ import 'package:session_timer/features/timing/timing_controller.dart';
 /// that is still loading — or whose first load failed — would otherwise read as
 /// "nothing scheduled", and rescheduling on that would cancel the
 /// notifications already registered. A source whose later save failed keeps
-/// its last good value, so it does not hold this back.
+/// its last good value, so it does not hold this back. Nor does stored timing
+/// data that cannot be used: there is no timer left to keep a notice for.
 final notificationCandidateEventsProvider = Provider<List<FlashEvent>?>((ref) {
   final completionAsync = ref.watch(completionTimeControllerProvider);
   final targetsAsync = ref.watch(timeTargetsControllerProvider);
-  final timingAsync = ref.watch(timingControllerProvider);
+  // Only what moves the timer's instants: registering again drops a late
+  // notification that has not been delivered yet.
+  final timing = ref.watch(timingControllerProvider.select(_timerInstants));
   // Watched so that the timer's instants follow a new offset. In whole
   // seconds: a sync's jitter is not worth registering every alarm again.
   ref.watch(ntpOffsetMsProvider.select((ms) => ms ~/ 1000));
@@ -36,17 +40,19 @@ final notificationCandidateEventsProvider = Provider<List<FlashEvent>?>((ref) {
   if (!completionAsync.hasValue ||
       !targetsAsync.hasValue ||
       !flashPointsAsync.hasValue ||
-      _isPending(timingAsync) ||
+      timing.isPending ||
       _isPending(scheduleAsync) ||
       _isPending(advanceAsync)) {
     return null;
   }
   final completion = completionAsync.value;
   final targets = targetsAsync.value ?? const [];
-  final timing = timingAsync.value;
   // The scheduler takes the offset off again, which leaves "device clock plus
   // the time remaining".
-  final timer = timing?.timerAt(ref.read(correctedNowProvider)());
+  final timer = ref
+      .read(timingControllerProvider)
+      .value
+      ?.timerAt(ref.read(correctedNowProvider)());
   final flashPoints = flashPointsAsync.value ?? const [];
   final notifyMinutes = [
     for (final p in flashPoints)
@@ -55,7 +61,7 @@ final notificationCandidateEventsProvider = Provider<List<FlashEvent>?>((ref) {
   return [
     ...completionFlashEvents(completion, notifyMinutes),
     ...targetFlashEvents(targets),
-    ...timerFlashEvents(timer, idEpochMs: timing?.state.timer(1).deadlineT),
+    ...timerFlashEvents(timer, idEpochMs: timing.deadlineT),
     ...advanceNotificationEvents(
       scheduleAsync.value ?? const [],
       advanceAsync.value ?? const AdvanceNotificationSettings(),
@@ -63,6 +69,15 @@ final notificationCandidateEventsProvider = Provider<List<FlashEvent>?>((ref) {
     ),
   ];
 });
+
+({bool isPending, int? deadlineT, int base, int clockChanges}) _timerInstants(
+  AsyncValue<TimingView> timing,
+) => (
+  isPending: !timing.hasValue && timing.error is! TimingUnavailableException,
+  deadlineT: timing.value?.state.timer(1).deadlineT,
+  base: timing.value?.base ?? 0,
+  clockChanges: timing.value?.clockChanges ?? 0,
+);
 
 /// A source that failed to load only drops its own notifications; it must not
 /// hold back the unrelated ones.

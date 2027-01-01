@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:session_timer/core/timing/preferences_timing_store.dart';
@@ -7,6 +8,8 @@ import 'package:session_timer/features/timing/timing_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:timing_store/timing_store.dart';
+
+import '../../core/timing/fake_timing_store.dart';
 
 const _fiveMinutes = Duration(minutes: 5);
 
@@ -156,6 +159,56 @@ void main() {
     final result = container.read(timingControllerProvider);
     expect(result.hasError, isTrue);
     expect(result.value!.state.timer(1).isSet, isTrue);
+  });
+
+  ProviderContainer openWith(FakeTimingStore store) {
+    final container = ProviderContainer(
+      overrides: [
+        timingPlatformProvider.overrideWithValue(
+          TimingPlatform(store: store, elapsedMs: () => store.t),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    return container;
+  }
+
+  /// Makes the next commit fail, as a full disk would.
+  void failNextCommit(FakeTimingStore store) {
+    store.beforeCommit = () async {
+      store.beforeCommit = null;
+      throw PlatformException(code: 'timing_store');
+    };
+  }
+
+  bool isRunning(ProviderContainer container) =>
+      container.read(timingControllerProvider).value!.state.stopwatch.isRunning;
+
+  test('an operation that could not be applied is tried again', () async {
+    final store = FakeTimingStore();
+    final container = openWith(store);
+    await container.read(timingControllerProvider.future);
+    failNextCommit(store);
+
+    await controllerOf(container).toggleStopwatch();
+    expect(isRunning(container), isFalse);
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+
+    expect(isRunning(container), isTrue);
+    expect(store.inbox, isEmpty);
+  });
+
+  test('the next operation sees one that was still unapplied', () async {
+    final store = FakeTimingStore();
+    final container = openWith(store);
+    await container.read(timingControllerProvider.future);
+    failNextCommit(store);
+    await controllerOf(container).toggleStopwatch();
+
+    await controllerOf(container).toggleStopwatch();
+
+    expect(isRunning(container), isFalse);
+    expect(store.inbox, isEmpty);
   });
 
   test('refreshing with nothing new keeps the same value', () async {
