@@ -24,7 +24,8 @@ class TimingWidgetStateTest {
 
         assertFalse(state.isStopwatchRunning)
         assertNull(state.timerDeadlineElapsed)
-        assertEquals(700, state.stopwatchBase(nowElapsed = 700))
+        assertNull(state.stopwatchBase)
+        assertEquals(0, state.stopwatchAccumulatedMs)
     }
 
     @Test
@@ -39,13 +40,16 @@ class TimingWidgetStateTest {
         assertTrue(state.isStopwatchRunning)
         assertEquals(80_000, state.timerDeadlineElapsed)
         // 1s before, plus what has passed since elapsed 40 000.
-        assertEquals(39_000, state.stopwatchBase(nowElapsed = 45_000))
+        assertEquals(39_000, state.stopwatchBase)
     }
 
     @Test
-    fun `a paused stopwatch stays at its accumulated time`() {
-        val state = TimingWidgetState(clockBase = 10_000, stopwatchAccumulatedMs = 1_000)
+    fun `a paused stopwatch has its accumulated time and no base to count from`() {
+        val document = """{"clock":{"base":5},"state":{"stopwatch":{"accumulatedMs":1000}}}"""
 
-        assertEquals(44_000, state.stopwatchBase(nowElapsed = 45_000))
+        val state = TimingWidgetState.of(JSONObject(document))
+
+        assertNull(state.stopwatchBase)
+        assertEquals(1_000, state.stopwatchAccumulatedMs)
     }
 }

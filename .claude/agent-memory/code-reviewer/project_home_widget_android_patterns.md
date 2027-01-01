@@ -414,3 +414,13 @@ Treat any future AI-suggested RemoteViews layout change (new view class, new att
 on-device inflation verification before merge, not just a logic read of the XML/Kotlin diff.
 
 Related: [[project_session_schedule_patterns]], [[project_ntp_sync_patterns]], [[project_stopwatch_pr_patterns]], [[project_timer_widget_display_patterns]]
+
+## Stopped `Chronometer` (issue #190, reviewed 2027-01-01 JST, read from AOSP source)
+
+- `Chronometer.setBase()` recomputes its text from `elapsedRealtime` when the launcher applies the
+  RemoteViews, even with `started = false`. A paused value must be fixed text in a `TextView`.
+- Hiding a started `Chronometer` stops its tick on Android 8+ (`isShown()` check), not on 7.x.
+  Harmless there: it only keeps updating a hidden view. Left as is on purpose.
+- From Android 16 it rounds to the nearest second but ticks just after each whole second, so
+  truncated fixed text still matches a ticking display; a brief +1s right after resume is the
+  platform's behaviour.
