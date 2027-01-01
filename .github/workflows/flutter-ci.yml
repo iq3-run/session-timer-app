@@ -69,8 +69,8 @@ jobs:
         run: flutter build apk --debug
 
       # After the build, which writes the files Gradle needs.
-      - name: Test the Kotlin of the local plugin
-        run: ./gradlew :timing_store:testDebugUnitTest
+      - name: Test the Kotlin of the app and the local plugin
+        run: ./gradlew :app:testDebugUnitTest :timing_store:testDebugUnitTest
         working-directory: android
 
       # So a change can be tried on a device without building it locally.

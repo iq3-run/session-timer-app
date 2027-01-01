@@ -3,17 +3,10 @@ package com.iq3run.session_timer
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
-import android.net.Uri
 import android.widget.RemoteViews
 import com.iq3run.session_timer.TimerWidgetCountdown.applyChronometerOrPlaceholder
-import es.antonborri.home_widget.HomeWidgetBackgroundIntent
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetProvider
-
-private val START_URI = Uri.parse("homewidget://timer/start")
-private val ADD_30_URI = Uri.parse("homewidget://timer/add30")
-private val ADD_60_URI = Uri.parse("homewidget://timer/add60")
-private val RESET_URI = Uri.parse("homewidget://timer/reset")
 
 /**
  * The "operable" timer widget: start/+30s/+1min/reset buttons, no flash effect — flash stays
@@ -28,9 +21,7 @@ class TimerControlWidgetProvider : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
-        val targetEpochMs =
-            widgetData.getString(HomeWidgetKeys.TIMER_TARGET_EPOCH_MS, null)?.toLongOrNull()
-        val base = TimerWidgetCountdown.base(targetEpochMs)
+        val base = TimingWidgetStore.read(context)?.timerDeadlineElapsed
 
         appWidgetIds.forEach { widgetId ->
             appWidgetManager.updateAppWidget(widgetId, buildViews(context, base))
@@ -44,14 +35,14 @@ class TimerControlWidgetProvider : HomeWidgetProvider() {
                 HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java),
             )
             applyChronometerOrPlaceholder(base)
-            applyButton(context, R.id.start_button, START_URI)
-            applyButton(context, R.id.add30_button, ADD_30_URI)
-            applyButton(context, R.id.add60_button, ADD_60_URI)
-            applyButton(context, R.id.reset_button, RESET_URI)
+            applyButton(context, R.id.start_button, WidgetButton.TIMER_START)
+            applyButton(context, R.id.add30_button, WidgetButton.TIMER_ADD_30)
+            applyButton(context, R.id.add60_button, WidgetButton.TIMER_ADD_60)
+            applyButton(context, R.id.reset_button, WidgetButton.TIMER_RESET)
         }
     }
 
-    private fun RemoteViews.applyButton(context: Context, viewId: Int, uri: Uri) {
-        setOnClickPendingIntent(viewId, HomeWidgetBackgroundIntent.getBroadcast(context, uri))
+    private fun RemoteViews.applyButton(context: Context, viewId: Int, button: WidgetButton) {
+        setOnClickPendingIntent(viewId, TimingWidgetReceiver.pendingIntent(context, button))
     }
 }
