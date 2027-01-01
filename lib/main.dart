@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/app.dart';
 import 'package:session_timer/core/clock/ntp_sync_controller.dart';
 import 'package:session_timer/core/licenses/android_licenses.dart';
+import 'package:session_timer/core/persistence/legacy_timing_cleanup.dart';
 import 'package:session_timer/features/home_widget/home_widget_background_callback.dart';
+import 'package:session_timer/features/home_widget/home_widget_gateway.dart';
 
 void main() {
   // runApp() normally calls WidgetsFlutterBinding.ensureInitialized() as its
@@ -17,6 +19,9 @@ void main() {
   final container = ProviderContainer();
   unawaited(_autoSyncNtpAtStartup(container));
   unawaited(_registerHomeWidgetBackgroundCallback());
+  unawaited(
+    removeLegacyTimingState(container.read(homeWidgetGatewayProvider)),
+  );
   runApp(
     UncontrolledProviderScope(
       container: container,
