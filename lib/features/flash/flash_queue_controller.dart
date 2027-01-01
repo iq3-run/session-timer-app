@@ -40,7 +40,9 @@ class FlashQueueController extends Notifier<FlashQueueState> {
   /// Flashes waiting to play. Each is never empty: the event that plays, then
   /// the ones folded into it, which take its place if it is dropped.
   List<List<FlashEvent>> _queue = [];
-  FlashEvent? _active;
+
+  /// The playing flash, in the same form. Empty while nothing plays.
+  List<FlashEvent> _active = [];
   CompletionTimeState? _lastCompletion;
   TimingState _lastTiming = const TimingState();
 
@@ -95,8 +97,13 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     }
     _promoteNextIfIdle();
 
-    return FlashQueueState(active: _active, firedIds: {..._firedIds});
+    return _snapshot();
   }
+
+  FlashQueueState _snapshot() => FlashQueueState(
+    active: _active.firstOrNull,
+    firedIds: {..._firedIds},
+  );
 
   /// A source's state object is replaced on every setTarget()/clear() call
   /// (Riverpod notifiers always construct a fresh instance), even when the
@@ -132,14 +139,18 @@ class FlashQueueController extends Notifier<FlashQueueState> {
 
   /// Drops queued (not yet playing) events whose id no longer appears among
   /// [candidates] — e.g. a flash point disabled while its event was still
-  /// waiting in `_queue`. Deliberately leaves `_active` alone: interrupting
-  /// an animation already in progress needs `FlashOverlay`'s completion
-  /// callback to validate the event id before calling `advance()`, which is
-  /// a UX decision (cut the flash short vs. let it finish) left for a
+  /// waiting in `_queue`. Deliberately leaves the playing event alone:
+  /// interrupting an animation already in progress needs `FlashOverlay`'s
+  /// completion callback to validate the event id before calling `advance()`,
+  /// which is a UX decision (cut the flash short vs. let it finish) left for a
   /// separate change.
   void _purgeQueuedEventsNoLongerCandidates(List<FlashEvent> candidates) {
     final candidateIds = candidates.map((e) => e.id).toSet();
     _keepQueued((e) => candidateIds.contains(e.id));
+    _active = [
+      ..._active.take(1),
+      ..._active.skip(1).where((e) => candidateIds.contains(e.id)),
+    ];
   }
 
   void _keepQueued(bool Function(FlashEvent event) test) {
@@ -158,11 +169,15 @@ class FlashQueueController extends Notifier<FlashQueueState> {
       for (final flash in _queue)
         [for (final event in flash) latest[event.id] ?? event],
     ]..sort((a, b) => a.first.instant.compareTo(b.first.instant));
+    _active = [
+      ..._active.take(1),
+      for (final event in _active.skip(1)) latest[event.id] ?? event,
+    ];
   }
 
   void _promoteNextIfIdle() {
-    if (_active == null && _queue.isNotEmpty) {
-      _active = _queue.removeAt(0).first;
+    if (_active.isEmpty && _queue.isNotEmpty) {
+      _active = _queue.removeAt(0);
     }
   }
 
@@ -171,9 +186,9 @@ class FlashQueueController extends Notifier<FlashQueueState> {
   /// flashes back-to-back without a gap (spec 3-5-1節: 再生中の演出を中断
   /// せずキューイングして順番に再生する).
   void advance() {
-    _active = null;
+    _active = [];
     _promoteNextIfIdle();
-    state = FlashQueueState(active: _active, firedIds: {..._firedIds});
+    state = _snapshot();
   }
 
   /// Drops every flash — playing or queued — whose instant has already
@@ -191,12 +206,13 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     now ??= ref.read(correctedNowProvider)();
     final cutoff = now;
     _keepQueued((event) => event.instant.isAfter(cutoff));
-    final active = _active;
+    final active = _active.firstOrNull;
     if (active != null && !active.instant.isAfter(cutoff)) {
-      _active = null;
+      // One folded into it may still be ahead, and plays in its place.
+      _active = _active.where((e) => e.instant.isAfter(cutoff)).toList();
       _promoteNextIfIdle();
     }
-    state = FlashQueueState(active: _active, firedIds: {..._firedIds});
+    state = _snapshot();
   }
 
   void _admit(FlashEvent event, DateTime now) {
@@ -241,16 +257,12 @@ class FlashQueueController extends Notifier<FlashQueueState> {
   /// queued flash or, with none queued, the playing one — then it's folded
   /// into that flash instead of getting its own (spec 3-5-1節).
   void _enqueue(FlashEvent event) {
-    final last = _queue.lastOrNull;
-    if (last != null && _isMergeable(event, last.first)) {
-      last.add(event);
-      return;
+    final nearest = _queue.lastOrNull ?? _active;
+    if (nearest.isNotEmpty && _isMergeable(event, nearest.first)) {
+      nearest.add(event);
+    } else {
+      _queue.add([event]);
     }
-    final active = _active;
-    // A source change never cuts the playing flash short, so it stands for
-    // [event].
-    if (last == null && active != null && _isMergeable(event, active)) return;
-    _queue.add([event]);
   }
 
   bool _isMergeable(FlashEvent event, FlashEvent into) =>
