@@ -231,6 +231,24 @@ void main() {
     expect(store.inbox, isEmpty);
   });
 
+  test(
+    'a toggle is not recorded while what is recorded cannot be read',
+    () async {
+      final store = FakeTimingStore();
+      final container = openWith(store);
+      await container.read(timingControllerProvider.future);
+      store.beforeCommit = () async =>
+          throw PlatformException(code: 'timing_store');
+      await controllerOf(container).toggleStopwatch();
+      store.unreadable = true;
+
+      await controllerOf(container).toggleStopwatch();
+
+      expect(store.inbox.map((o) => o['action']), ['start']);
+      expect(container.read(timingControllerProvider).hasError, isTrue);
+    },
+  );
+
   test('refreshing with nothing new keeps the same value', () async {
     final container = open();
     await controllerOf(container).quickStart(_fiveMinutes);

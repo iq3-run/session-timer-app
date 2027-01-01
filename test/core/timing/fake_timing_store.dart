@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:timing_store/timing_store.dart';
 
 /// Behaves like the native store, with `t` set by the test.
@@ -12,6 +13,9 @@ class FakeTimingStore implements TimingStore {
   /// Runs before a commit, to stand in for another writer.
   Future<void> Function()? beforeCommit;
   StoreSnapshot? unavailable;
+
+  /// Makes reading fail, as a passing I/O error would.
+  bool unreadable = false;
   Map<String, Object?> state = {};
   final inbox = <Map<String, Object?>>[];
   bool full = false;
@@ -19,6 +23,7 @@ class FakeTimingStore implements TimingStore {
 
   @override
   Future<StoreSnapshot> snapshot() async =>
+      (unreadable ? throw PlatformException(code: 'timing_store') : null) ??
       unavailable ??
       StoreReady(
         _copy({

@@ -55,9 +55,12 @@ class TimingController extends AsyncNotifier<TimingView> {
     return _queue.run(() async => _view(await _processor.process()));
   }
 
-  Future<void> toggleStopwatch() => _run(() {
+  Future<void> toggleStopwatch() => _run(() async {
+    // Start and pause cannot be told apart without what has been recorded, so
+    // if that cannot be read this throws and records nothing.
+    if (_unapplied) await _showRecorded();
     final running = state.value?.state.stopwatch.isRunning ?? false;
-    return _send(
+    await _send(
       stopwatchOperation(
         running ? StopwatchAction.pause : StopwatchAction.start,
       ),
@@ -143,7 +146,11 @@ class TimingController extends AsyncNotifier<TimingView> {
     // user to try again would apply it twice.
     if (sent.accepted && sent.result is TimingBusy) {
       _unapplied = true;
-      await _showRecorded();
+      try {
+        await _showRecorded();
+      } on Object catch (error) {
+        debugPrint('TimingController: cannot preview: $error');
+      }
       _retryLater(_maxRetries);
       return;
     }
@@ -156,14 +163,9 @@ class TimingController extends AsyncNotifier<TimingView> {
   /// Shows what was recorded although it is not saved yet, so that the next
   /// press is decided by what is on the screen.
   Future<void> _showRecorded() async {
-    try {
-      final recorded = await _processor.preview();
-      if (recorded != null && ref.mounted) {
-        state = AsyncData(_view(recorded));
-      }
-    } on Object catch (error) {
-      debugPrint('TimingController: cannot preview: $error');
-    }
+    final recorded = await _processor.preview();
+    if (recorded == null) throw StateError('cannot read what was recorded');
+    if (ref.mounted) state = AsyncData(_view(recorded));
   }
 
   /// Quiet on failure: the operation is recorded, so there is nothing for the
