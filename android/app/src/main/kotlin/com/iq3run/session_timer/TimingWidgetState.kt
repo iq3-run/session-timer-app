@@ -16,11 +16,9 @@ data class TimingWidgetState(
 
     val timerDeadlineElapsed: Long? get() = timerDeadlineT?.minus(clockBase)
 
-    /** The `Chronometer` base of the count-up. */
-    fun stopwatchBase(nowElapsed: Long): Long {
-        val since = stopwatchRunningSinceT ?: return nowElapsed - stopwatchAccumulatedMs
-        return since - stopwatchAccumulatedMs - clockBase
-    }
+    /** The `Chronometer` base of the count-up. Null while paused: a base cannot hold a time still. */
+    val stopwatchBase: Long?
+        get() = stopwatchRunningSinceT?.let { it - stopwatchAccumulatedMs - clockBase }
 
     companion object {
         /** Throws `JSONException` for a document it cannot read. */

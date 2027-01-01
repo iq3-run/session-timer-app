@@ -3,7 +3,7 @@ package com.iq3run.session_timer
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.SystemClock
+import android.text.format.DateUtils
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
@@ -23,19 +23,17 @@ class StopwatchWidgetProvider : HomeWidgetProvider() {
         widgetData: SharedPreferences,
     ) {
         val state = TimingWidgetStore.read(context)
-        val base = state?.stopwatchBase(SystemClock.elapsedRealtime())
-        val isRunning = state?.isStopwatchRunning ?: false
 
         appWidgetIds.forEach { widgetId ->
-            appWidgetManager.updateAppWidget(widgetId, buildViews(context, base, isRunning))
+            appWidgetManager.updateAppWidget(widgetId, buildViews(context, state))
         }
     }
 
-    private fun buildViews(context: Context, base: Long?, isRunning: Boolean): RemoteViews {
+    private fun buildViews(context: Context, state: TimingWidgetState?): RemoteViews {
         return RemoteViews(context.packageName, R.layout.stopwatch_widget_layout).apply {
             applyOpenAppIntent(context)
-            applyChronometerOrPlaceholder(base, isRunning)
-            applyToggleButton(context, isRunning)
+            applyElapsedTime(context, state)
+            applyToggleButton(context, isRunning = state?.isStopwatchRunning ?: false)
             applyResetButton(context)
         }
     }
@@ -47,16 +45,29 @@ class StopwatchWidgetProvider : HomeWidgetProvider() {
         )
     }
 
-    private fun RemoteViews.applyChronometerOrPlaceholder(base: Long?, isRunning: Boolean) {
+    private fun RemoteViews.applyElapsedTime(context: Context, state: TimingWidgetState?) {
+        val base = state?.stopwatchBase
         if (base != null) {
-            setChronometer(R.id.chronometer, base, null, isRunning)
+            setChronometer(R.id.chronometer, base, null, true)
             setViewVisibility(R.id.chronometer, View.VISIBLE)
             setViewVisibility(R.id.placeholder, View.GONE)
         } else {
+            setTextViewText(R.id.placeholder, stoppedText(context, state))
             setViewVisibility(R.id.chronometer, View.GONE)
             setViewVisibility(R.id.placeholder, View.VISIBLE)
         }
     }
+
+    /**
+     * Fixed text, because even a stopped `Chronometer` works out its time when the launcher applies
+     * the views, which can be long after they were built. Formatted as the `Chronometer` does.
+     */
+    private fun stoppedText(context: Context, state: TimingWidgetState?): String =
+        if (state == null) {
+            context.getString(R.string.home_widget_placeholder)
+        } else {
+            DateUtils.formatElapsedTime(state.stopwatchAccumulatedMs / DateUtils.SECOND_IN_MILLIS)
+        }
 
     private fun RemoteViews.applyToggleButton(context: Context, isRunning: Boolean) {
         val glyphRes =
