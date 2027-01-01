@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/app.dart';
 import 'package:session_timer/core/clock/ntp_sync_controller.dart';
 import 'package:session_timer/core/licenses/android_licenses.dart';
+import 'package:session_timer/core/persistence/legacy_timing_cleanup.dart';
 import 'package:session_timer/features/home_widget/home_widget_background_callback.dart';
+import 'package:session_timer/features/home_widget/home_widget_gateway.dart';
 
 void main() {
   // runApp() normally calls WidgetsFlutterBinding.ensureInitialized() as its
@@ -17,6 +19,9 @@ void main() {
   final container = ProviderContainer();
   unawaited(_autoSyncNtpAtStartup(container));
   unawaited(_registerHomeWidgetBackgroundCallback());
+  unawaited(
+    removeLegacyTimingState(container.read(homeWidgetGatewayProvider)),
+  );
   runApp(
     UncontrolledProviderScope(
       container: container,
@@ -25,13 +30,9 @@ void main() {
   );
 }
 
-/// Tells the `home_widget` plugin which Dart function to invoke from its
-/// background isolate when a widget's interactive button is tapped (see
-/// `StopwatchWidgetProvider.kt`/`TimerControlWidgetProvider.kt` and
-/// `home_widget_background_callback.dart`, which dispatches by widget type
-/// to the right per-widget handler). Must run at every app launch — the
-/// native side only remembers the callback handle, not the callback itself,
-/// and that handle can change across app updates/reinstalls.
+/// Registers the Dart function `home_widget`'s background isolate runs after
+/// a widget button tap. Must run at every app launch: the native side only
+/// remembers the callback handle, which can change across app updates.
 ///
 /// Best-effort like the NTP sync below: this app doesn't support these
 /// widgets on iOS, so a platform-channel failure here is expected there and

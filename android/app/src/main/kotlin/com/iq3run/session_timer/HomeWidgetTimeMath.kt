@@ -12,17 +12,6 @@ import android.os.SystemClock
  * NTP-corrected clock rather than this device's raw wall clock.
  */
 object HomeWidgetTimeMath {
-    fun countUpBase(accumulatedMs: Long, runningSinceEpochMs: Long?, ntpOffsetMs: Long): Long {
-        val nowEpochMs = System.currentTimeMillis() + ntpOffsetMs
-        val elapsedMs =
-            if (runningSinceEpochMs != null) {
-                accumulatedMs + maxOf(0L, nowEpochMs - runningSinceEpochMs)
-            } else {
-                accumulatedMs
-            }
-        return SystemClock.elapsedRealtime() - elapsedMs
-    }
-
     /**
      * Base for a `Chronometer` in count-down mode
      * ([android.widget.Chronometer.setCountDown]) so it continues ticking

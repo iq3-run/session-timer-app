@@ -5,6 +5,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
+import android.util.Log
+
+private const val TAG = "TimerWidgetFlash"
 
 private const val ACTION_FLASH_TICK = "com.iq3run.session_timer.action.TIMER_WIDGET_FLASH_TICK"
 
@@ -22,29 +26,48 @@ private const val REQUEST_CODE_BASE = 9100
  * `_scheduleMode`'s exact-alarm permission fallback.
  */
 object TimerWidgetFlashScheduler {
+    private data class Plan(val deadlineElapsedMs: Long, val exact: Boolean)
+
+    // In memory only, so it never outlives alarms the OS dropped; a new process re-arms once.
+    private var armed: Plan? = null
+
     /**
-     * Cancels every previously scheduled tick for this widget, then — if
-     * [targetEpochMs] is set — re-schedules one pair (window-start,
-     * window-end) per point in [TimerWidgetFlashPoints.deviceWindows] that
+     * Does nothing while the plan is the one already armed: setting an alarm
+     * again just before it fires pushes it out to AlarmManager's 5s minimum
+     * futurity. Otherwise cancels every scheduled tick, then — if
+     * [deadlineElapsedMs] is set — re-schedules one pair (window-start,
+     * window-end) per point in [TimerWidgetFlashPoints.windows] that
      * hasn't fully passed yet. A point whose window is already open (e.g.
      * the app was reopened mid-flash) still gets its end tick scheduled, so
      * the widget doesn't get stuck showing the flash forever — the caller
      * is expected to have just redrawn with the current (already-flashing)
      * state itself.
      */
-    fun reschedule(context: Context, targetEpochMs: Long?, ntpOffsetMs: Long) {
-        cancelAll(context)
-        if (targetEpochMs == null) return
-
+    fun reschedule(context: Context, deadlineElapsedMs: Long?) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
         if (alarmManager == null) return
         val exact = canScheduleExact(alarmManager)
-        val nowDeviceMs = System.currentTimeMillis()
+        val plan = deadlineElapsedMs?.let { Plan(it, exact) }
+        if (plan != null && plan == armed) return
 
-        TimerWidgetFlashPoints.deviceWindows(targetEpochMs, ntpOffsetMs)
+        cancelAll(context)
+        if (deadlineElapsedMs == null) return
+        armWindows(alarmManager, context, deadlineElapsedMs, exact)
+        armed = plan
+    }
+
+    private fun armWindows(
+        alarmManager: AlarmManager,
+        context: Context,
+        deadlineElapsedMs: Long,
+        exact: Boolean,
+    ) {
+        val nowElapsedMs = SystemClock.elapsedRealtime()
+
+        TimerWidgetFlashPoints.windows(deadlineElapsedMs)
             .forEachIndexed { index, (windowStartMs, instantMs) ->
-                if (instantMs <= nowDeviceMs) return@forEachIndexed
-                if (windowStartMs > nowDeviceMs) {
+                if (instantMs <= nowElapsedMs) return@forEachIndexed
+                if (windowStartMs > nowElapsedMs) {
                     schedule(alarmManager, context, windowStartMs, requestCode(index, 0), exact)
                 }
                 schedule(alarmManager, context, instantMs, requestCode(index, 1), exact)
@@ -52,6 +75,7 @@ object TimerWidgetFlashScheduler {
     }
 
     fun cancelAll(context: Context) {
+        armed = null
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
         if (alarmManager == null) return
         for (index in TimerWidgetFlashPoints.MINUTES_BEFORE.indices) {
@@ -75,15 +99,29 @@ object TimerWidgetFlashScheduler {
         exact: Boolean,
     ) {
         val pendingIntent = pendingIntent(context, requestCode)
-        if (exact) {
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                triggerAtMs,
-                pendingIntent,
-            )
-        } else {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent)
-        }
+        if (exact && scheduleExact(alarmManager, triggerAtMs, pendingIntent)) return
+        alarmManager.setAndAllowWhileIdle(
+            AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            triggerAtMs,
+            pendingIntent,
+        )
+    }
+
+    // The permission can be withdrawn between the check and the call.
+    private fun scheduleExact(
+        alarmManager: AlarmManager,
+        triggerAtMs: Long,
+        pendingIntent: PendingIntent,
+    ): Boolean = try {
+        alarmManager.setExactAndAllowWhileIdle(
+            AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            triggerAtMs,
+            pendingIntent,
+        )
+        true
+    } catch (e: SecurityException) {
+        Log.w(TAG, "exact alarm refused, scheduling an inexact one", e)
+        false
     }
 
     // edge: 0 = window start (flash on), 1 = window end (flash off).

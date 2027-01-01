@@ -1,5 +1,3 @@
-import 'package:session_timer/core/clock/epoch_bounds.dart';
-
 /// Whether a running timer counts down from the moment it was set, or from
 /// the stopwatch's effective start time (see docs/session-timer-spec.md
 /// 3-1節).
@@ -28,32 +26,4 @@ class TimerState {
   /// Zero while unset.
   Duration remainingAt(DateTime now) =>
       targetTime == null ? Duration.zero : targetTime!.difference(now);
-
-  Map<String, dynamic> toJson() => {
-    if (targetEpochMs != null) 'targetEpochMs': targetEpochMs,
-    'mode': mode.name,
-  };
-
-  /// Null if [json] doesn't match the expected shape — e.g. corrupted or
-  /// from a future schema — rather than throwing, so a bad persisted value
-  /// falls back to the unset state instead of crashing the app.
-  static TimerState? tryFromJson(Map<String, dynamic> json) {
-    final rawTargetEpochMs = json['targetEpochMs'];
-    if (rawTargetEpochMs != null && rawTargetEpochMs is! int) return null;
-    final targetEpochMs = rawTargetEpochMs as int?;
-    if (targetEpochMs != null && targetEpochMs.abs() > maxEpochMs) {
-      return null;
-    }
-    final mode = _modeFromName(json['mode']);
-    if (mode == null) return null;
-    return TimerState(targetEpochMs: targetEpochMs, mode: mode);
-  }
-
-  static TimerMode? _modeFromName(Object? name) {
-    if (name is! String) return null;
-    for (final mode in TimerMode.values) {
-      if (mode.name == name) return mode;
-    }
-    return null;
-  }
 }

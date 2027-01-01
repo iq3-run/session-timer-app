@@ -7,20 +7,10 @@ import android.widget.RemoteViews
 /**
  * The countdown Chronometer/placeholder rendering shared by [TimerWidgetSync]
  * (the flash-driven display widget) and [TimerControlWidgetProvider] (the
- * button-driven controls widget) — both read the same `TIMER_TARGET_EPOCH_MS`
- * and swap the same two views, only their surrounding state (flash windows vs.
- * buttons) differs, which is why they otherwise stay independent
- * `AppWidgetProvider`s rather than sharing a common one.
+ * button-driven controls widget). The base is the deadline in
+ * `elapsedRealtime` terms.
  */
 object TimerWidgetCountdown {
-    // Unlike Completion/NextTarget, TimerState.targetEpochMs is built from raw
-    // DateTime.now() and the in-app countdown compares it against raw
-    // DateTime.now() too (timer_section.dart's _TimerBody), not the
-    // NTP-corrected nowProvider — so this base must not apply ntpOffsetMs,
-    // unlike the other three widgets.
-    fun base(targetEpochMs: Long?): Long? =
-        targetEpochMs?.let { HomeWidgetTimeMath.countDownBase(it, ntpOffsetMs = 0L) }
-
     // setChronometerCountDown is API 24+; on an older OS a count-down base
     // falls back to the static placeholder rather than a Chronometer that
     // would (wrongly) count up instead of down.

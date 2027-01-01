@@ -4,19 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:session_timer/features/home_widget/home_widget_gateway.dart';
 import 'package:session_timer/features/schedule/session_chain.dart';
 import 'package:session_timer/features/schedule/session_schedule_formatting.dart';
-import 'package:session_timer/features/stopwatch/stopwatch_state.dart';
 import 'package:session_timer/features/targets/time_target.dart';
-import 'package:session_timer/features/timer/timer_state.dart';
 
-// Shared across all four synced widgets: each `AppWidgetProvider` reads
-// this independently in its own `onUpdate`, so it's written alongside every
-// sync call rather than once — a stale value on just one widget (from a
-// missed write) would let that widget's Chronometer base drift out of sync
-// with the app's NTP-corrected clock while the others stay correct.
+// Shared by the next-target and completion widgets: each `AppWidgetProvider`
+// reads this on its own in `onUpdate`, so it's written alongside every sync
+// call rather than once — a stale value on just one widget (from a missed
+// write) would let that widget's Chronometer base drift out of sync with the
+// app's NTP-corrected clock while the others stay correct.
 const ntpOffsetMsKey = 'ntp_offset_ms';
 
-const stopwatchAccumulatedMsKey = 'stopwatch_accumulated_ms';
-const stopwatchRunningSinceEpochMsKey = 'stopwatch_running_since_epoch_ms';
 const stopwatchWidgetAndroidName = 'StopwatchWidgetProvider';
 
 const nextTargetEpochMsKey = 'next_target_epoch_ms';
@@ -25,7 +21,6 @@ const nextTargetWidgetAndroidName = 'NextTargetWidgetProvider';
 const completionTargetEpochMsKey = 'completion_target_epoch_ms';
 const completionWidgetAndroidName = 'CompletionCountdownWidgetProvider';
 
-const timerTargetEpochMsKey = 'timer_target_epoch_ms';
 const timerWidgetAndroidName = 'TimerWidgetProvider';
 const timerControlWidgetAndroidName = 'TimerControlWidgetProvider';
 
@@ -56,17 +51,12 @@ class HomeWidgetSyncService {
 
   final HomeWidgetGateway _gateway;
 
-  Future<void> syncStopwatch(StopwatchState state, int ntpOffsetMs) async {
-    await _gateway.saveWidgetData(
-      stopwatchAccumulatedMsKey,
-      state.accumulatedMs.toString(),
-    );
-    await _gateway.saveWidgetData(
-      stopwatchRunningSinceEpochMsKey,
-      state.runningSinceEpochMs?.toString(),
-    );
-    await _gateway.saveWidgetData(ntpOffsetMsKey, ntpOffsetMs.toString());
+  /// The stopwatch and timer widgets read the timing store themselves, so
+  /// there is nothing to hand over: only to tell them to redraw.
+  Future<void> redrawTimingWidgets() async {
     await _gateway.updateWidget(androidName: stopwatchWidgetAndroidName);
+    await _gateway.updateWidget(androidName: timerWidgetAndroidName);
+    await _gateway.updateWidget(androidName: timerControlWidgetAndroidName);
   }
 
   Future<void> syncNextTarget(TimeTarget? target, int ntpOffsetMs) async {
@@ -87,20 +77,7 @@ class HomeWidgetSyncService {
     await _gateway.updateWidget(androidName: completionWidgetAndroidName);
   }
 
-  Future<void> syncTimer(TimerState? state, int ntpOffsetMs) async {
-    await _gateway.saveWidgetData(
-      timerTargetEpochMsKey,
-      state?.targetEpochMs?.toString(),
-    );
-    await _gateway.saveWidgetData(ntpOffsetMsKey, ntpOffsetMs.toString());
-    // Two separate AppWidgetProviders (a display-only widget and an operable
-    // one) both read this same targetEpochMs, so both need their own
-    // updateWidget call to redraw.
-    await _gateway.updateWidget(androidName: timerWidgetAndroidName);
-    await _gateway.updateWidget(androidName: timerControlWidgetAndroidName);
-  }
-
-  /// Unlike the other four syncs, this one carries fully-formatted display
+  /// Unlike the other syncs, this one carries fully-formatted display
   /// strings rather than raw epoch values — the widget has no `Chronometer`
   /// to drive natively, so there's nothing for the native side to compute
   /// from a number, and reusing `formatScheduleDate`/`formatGap` here avoids

@@ -1,0 +1,9 @@
+[
+  { "button": "stopwatch/start", "kind": "stopwatch", "target": "main", "action": "start", "args": {} },
+  { "button": "stopwatch/pause", "kind": "stopwatch", "target": "main", "action": "pause", "args": {} },
+  { "button": "stopwatch/reset", "kind": "stopwatch", "target": "main", "action": "reset", "args": {} },
+  { "button": "timer/start", "kind": "timer", "target": "1", "action": "quickStart", "args": { "ms": 300000 } },
+  { "button": "timer/add30", "kind": "timer", "target": "1", "action": "addTime", "args": { "ms": 30000 } },
+  { "button": "timer/add60", "kind": "timer", "target": "1", "action": "addTime", "args": { "ms": 60000 } },
+  { "button": "timer/reset", "kind": "timer", "target": "1", "action": "reset", "args": {} }
+]

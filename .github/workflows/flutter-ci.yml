@@ -39,6 +39,10 @@ jobs:
       - name: Test
         run: flutter test --coverage
 
+      - name: Test the local plugin
+        run: flutter test
+        working-directory: packages/timing_store
+
   build-android:
     name: Build Android (debug)
     runs-on: ubuntu-latest
@@ -63,6 +67,11 @@ jobs:
 
       - name: Build debug APK
         run: flutter build apk --debug
+
+      # After the build, which writes the files Gradle needs.
+      - name: Test the Kotlin of the app and the local plugin
+        run: ./gradlew :app:testDebugUnitTest :timing_store:testDebugUnitTest
+        working-directory: android
 
       # So a change can be tried on a device without building it locally.
       # Debug-signed and large (~170 MB), so it is kept for a few days only.

@@ -3,15 +3,11 @@ package com.iq3run.session_timer
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
-import android.net.Uri
+import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
-import es.antonborri.home_widget.HomeWidgetBackgroundIntent
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetProvider
-
-private val TOGGLE_URI = Uri.parse("homewidget://stopwatch/toggle")
-private val RESET_URI = Uri.parse("homewidget://stopwatch/reset")
 
 /**
  * Unlike the other three (display-only) widgets, this one has its own start/pause and reset
@@ -26,19 +22,9 @@ class StopwatchWidgetProvider : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
-        val accumulatedMs =
-            widgetData.getString(HomeWidgetKeys.STOPWATCH_ACCUMULATED_MS, null)?.toLongOrNull()
-        val runningSinceEpochMs =
-            widgetData
-                .getString(HomeWidgetKeys.STOPWATCH_RUNNING_SINCE_EPOCH_MS, null)
-                ?.toLongOrNull()
-        val ntpOffsetMs =
-            widgetData.getString(HomeWidgetKeys.NTP_OFFSET_MS, null)?.toLongOrNull() ?: 0L
-        val isRunning = runningSinceEpochMs != null
-        val base =
-            accumulatedMs?.let {
-                HomeWidgetTimeMath.countUpBase(it, runningSinceEpochMs, ntpOffsetMs)
-            }
+        val state = TimingWidgetStore.read(context)
+        val base = state?.stopwatchBase(SystemClock.elapsedRealtime())
+        val isRunning = state?.isStopwatchRunning ?: false
 
         appWidgetIds.forEach { widgetId ->
             appWidgetManager.updateAppWidget(widgetId, buildViews(context, base, isRunning))
@@ -87,16 +73,15 @@ class StopwatchWidgetProvider : HomeWidgetProvider() {
             }
         setTextViewText(R.id.toggle_button, context.getString(glyphRes))
         setContentDescription(R.id.toggle_button, context.getString(descriptionRes))
-        setOnClickPendingIntent(
-            R.id.toggle_button,
-            HomeWidgetBackgroundIntent.getBroadcast(context, TOGGLE_URI),
-        )
+        // What the button shows is what it does, even if the widget is out of date.
+        val button = if (isRunning) WidgetButton.STOPWATCH_PAUSE else WidgetButton.STOPWATCH_START
+        setOnClickPendingIntent(R.id.toggle_button, TimingWidgetReceiver.pendingIntent(context, button))
     }
 
     private fun RemoteViews.applyResetButton(context: Context) {
         setOnClickPendingIntent(
             R.id.reset_button,
-            HomeWidgetBackgroundIntent.getBroadcast(context, RESET_URI),
+            TimingWidgetReceiver.pendingIntent(context, WidgetButton.STOPWATCH_RESET),
         )
     }
 }

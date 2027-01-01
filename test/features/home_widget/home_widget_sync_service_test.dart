@@ -6,9 +6,7 @@ import 'package:session_timer/features/home_widget/home_widget_sync_service.dart
 import 'package:session_timer/features/schedule/session_chain.dart';
 import 'package:session_timer/features/schedule/session_event.dart';
 import 'package:session_timer/features/schedule/session_gap_calculation.dart';
-import 'package:session_timer/features/stopwatch/stopwatch_state.dart';
 import 'package:session_timer/features/targets/time_target.dart';
-import 'package:session_timer/features/timer/timer_state.dart';
 
 class _RecordedSave {
   _RecordedSave(this.key, this.value);
@@ -53,26 +51,14 @@ void main() {
     service = HomeWidgetSyncService(gateway);
   });
 
-  group('HomeWidgetSyncService.syncStopwatch', () {
-    test('sends accumulated/running/offset as strings and updates the '
-        'stopwatch widget', () async {
-      await service.syncStopwatch(
-        const StopwatchState(accumulatedMs: 12345, runningSinceEpochMs: 999),
-        7,
-      );
+  test('redraws the three timing widgets without handing them data', () async {
+    await service.redrawTimingWidgets();
 
-      expect(gateway.valueOf(stopwatchAccumulatedMsKey), '12345');
-      expect(gateway.valueOf(stopwatchRunningSinceEpochMsKey), '999');
-      expect(gateway.valueOf(ntpOffsetMsKey), '7');
-      expect(gateway.updatedAndroidNames, [stopwatchWidgetAndroidName]);
-    });
-
-    test('sends null (not the string "null") for runningSinceEpochMs when '
-        'stopped', () async {
-      await service.syncStopwatch(const StopwatchState(), 0);
-
-      expect(gateway.valueOf(stopwatchRunningSinceEpochMsKey), isNull);
-    });
+    expect(gateway.updatedAndroidNames, [
+      stopwatchWidgetAndroidName,
+      timerWidgetAndroidName,
+      timerControlWidgetAndroidName,
+    ]);
   });
 
   group('HomeWidgetSyncService.syncNextTarget', () {
@@ -110,36 +96,6 @@ void main() {
       await service.syncCompletion(null, 0);
 
       expect(gateway.valueOf(completionTargetEpochMsKey), isNull);
-    });
-  });
-
-  group('HomeWidgetSyncService.syncTimer', () {
-    test(
-      'sends the target epoch as a string and updates the timer widget',
-      () async {
-        const state = TimerState(targetEpochMs: 1700000000000);
-
-        await service.syncTimer(state, 3);
-
-        expect(gateway.valueOf(timerTargetEpochMsKey), '1700000000000');
-        expect(gateway.valueOf(ntpOffsetMsKey), '3');
-        expect(gateway.updatedAndroidNames, [
-          timerWidgetAndroidName,
-          timerControlWidgetAndroidName,
-        ]);
-      },
-    );
-
-    test('sends null when the timer is unset', () async {
-      await service.syncTimer(const TimerState(), 0);
-
-      expect(gateway.valueOf(timerTargetEpochMsKey), isNull);
-    });
-
-    test('sends null when there is no timer state at all', () async {
-      await service.syncTimer(null, 0);
-
-      expect(gateway.valueOf(timerTargetEpochMsKey), isNull);
     });
   });
 
