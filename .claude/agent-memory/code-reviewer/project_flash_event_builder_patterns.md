@@ -29,3 +29,13 @@ coverage, not a rubber-stamp count update. `flutter test` on both affected test 
 (11/11).
 
 Related: [[project_stopwatch_pr_patterns]], [[project_session_schedule_patterns]]
+
+## Flash queue with several timers (issue #178, reviewed 2027-01-02 JST)
+
+- A merged event is marked fired and its notification suppressed, so `_queue` in
+  `FlashQueueController` must keep it with the event it merged into: dropping that one (reset, extend,
+  disabled point) used to lose both the flash and the notification of the other. **RESOLVED** in
+  PR #196 by keeping groups in both `_queue` and `_active` (the playing one lost its merged events
+  in `dropElapsed`); check both in any change to either.
+- In queue tests, `firedIds` containing an id does not prove it was kept: a purged event whose window
+  is open or past is admitted again in the same build. Assert the `cancelForEvent` count instead.

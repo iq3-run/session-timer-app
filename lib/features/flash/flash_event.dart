@@ -1,6 +1,8 @@
+import 'package:session_timer/core/timing/timing_state.dart';
 import 'package:session_timer/features/completion/completion_time_state.dart';
 import 'package:session_timer/features/targets/time_target.dart';
 import 'package:session_timer/features/timer/timer_state.dart';
+import 'package:session_timer/features/timing/timing_view.dart';
 
 /// Length of the strobe animation played by `FlashOverlay`. Each flash event
 /// is scheduled to *end* exactly at [FlashEvent.instant], so the overlay
@@ -98,6 +100,21 @@ List<FlashEvent> targetFlashEvents(List<TimeTarget> targets) => [
     ),
 ];
 
+/// What the event ids of timer [number] start with, so that timers ending at
+/// the same moment keep separate notifications and fired state.
+String timerEventIdPrefix(int number) => 'timer:$number';
+
+/// The flashes of every timer that is set, as of [now].
+List<FlashEvent> allTimerFlashEvents(TimingView? timing, DateTime now) => [
+  if (timing != null)
+    for (var number = 1; number <= maxTimers; number++)
+      ...timerFlashEvents(
+        timing.timerAt(now, number),
+        number: number,
+        idEpochMs: timing.state.timer(number).deadlineT,
+      ),
+];
+
 /// Timer完了 5/3/1分前 flashes plus the exact-completion (0分) flash, or `[]`
 /// while the timer is unset. A point already passed at the moment the timer
 /// was (re)started is naturally excluded by the queue controller's window
@@ -106,12 +123,16 @@ List<FlashEvent> targetFlashEvents(List<TimeTarget> targets) => [
 ///
 /// [idEpochMs] identifies the countdown in the event ids. Pass it when the
 /// target was derived from another clock, and so may differ between calls.
-List<FlashEvent> timerFlashEvents(TimerState? timer, {int? idEpochMs}) {
+List<FlashEvent> timerFlashEvents(
+  TimerState? timer, {
+  required int number,
+  int? idEpochMs,
+}) {
   final target = timer?.targetTime;
   if (target == null) return const [];
   return [
     ..._exactPlusMinutesBefore(
-      idPrefix: 'timer',
+      idPrefix: timerEventIdPrefix(number),
       idEpochMs: idEpochMs,
       target: target,
       minutesBefore: timerFlashPointsMinutes,
@@ -119,7 +140,7 @@ List<FlashEvent> timerFlashEvents(TimerState? timer, {int? idEpochMs}) {
       labelFor: (m) => 'タイマー残り$m分',
     ),
     ..._secondsBefore(
-      idPrefix: 'timer',
+      idPrefix: timerEventIdPrefix(number),
       idEpochMs: idEpochMs,
       target: target,
       secondsBefore: timerFlashPointsSeconds,

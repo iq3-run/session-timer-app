@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:session_timer/core/clock/now_provider.dart';
 import 'package:session_timer/core/timing/preferences_timing_store.dart';
@@ -11,15 +12,15 @@ import 'package:session_timer/features/timing/timing_view.dart';
 
 /// Where the substitute store's `T` is the wall clock, so wall-clock values
 /// can be stored as they are.
-TimingState _stateOf(TimerState? timer, StopwatchState? stopwatch) =>
+TimingState _stateOf(Map<int, TimerState> timers, StopwatchState? stopwatch) =>
     TimingState(
       stopwatch: TimedStopwatch(
         accumulatedMs: stopwatch?.accumulatedMs ?? 0,
         runningSinceT: stopwatch?.runningSinceEpochMs,
       ),
       timers: {
-        if (timer != null)
-          1: TimedTimer(mode: timer.mode, deadlineT: timer.targetEpochMs),
+        for (final MapEntry(:key, :value) in timers.entries)
+          key: TimedTimer(mode: value.mode, deadlineT: value.targetEpochMs),
       },
     );
 
@@ -34,26 +35,36 @@ Map<String, Object> timingPrefs({
     'revision': 1,
     'nextSeq': 1,
     'clock': {'base': 0, 'uncertainEpoch': 0},
-    'state': _stateOf(timer, stopwatch).toJson(),
+    'state': _stateOf({1: ?timer}, stopwatch).toJson(),
     'inbox': <Object?>[],
   }),
 };
 
-class _FixedTimingController extends TimingController {
-  _FixedTimingController(this._view);
+/// Keeps the timers it was given until [setTimers] replaces them.
+class FixedTimingController extends TimingController {
+  FixedTimingController(this._view);
 
   final TimingView _view;
 
   @override
   Future<TimingView> build() async => _view;
+
+  void setTimers(Map<int, TimerState> timers) => state = AsyncData(
+    TimingView(
+      state: _stateOf(timers, null),
+      base: _view.base,
+      elapsedMs: _view.elapsedMs,
+    ),
+  );
 }
 
-/// A timer that does not change, read against a clock stopped at [now] so
-/// that its target comes out exactly as given.
+/// Timer 1, and [others] by number, read against a clock stopped at [now] so
+/// that the targets come out exactly as given.
 ///
 /// [correctedNow] stands for the NTP-corrected clock where a test moves it.
 List<Override> fixedTiming(
   TimerState timer, {
+  Map<int, TimerState> others = const {},
   DateTime? now,
   DateTime Function()? correctedNow,
 }) {
@@ -61,9 +72,9 @@ List<Override> fixedTiming(
   return [
     correctedNowProvider.overrideWithValue(correctedNow ?? () => at),
     timingControllerProvider.overrideWith(
-      () => _FixedTimingController(
+      () => FixedTimingController(
         TimingView(
-          state: _stateOf(timer, null),
+          state: _stateOf({1: timer, ...others}, null),
           base: 0,
           elapsedMs: () => at.millisecondsSinceEpoch,
         ),

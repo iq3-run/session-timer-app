@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:session_timer/core/clock/now_provider.dart';
 import 'package:session_timer/core/lifecycle/app_foreground.dart';
+import 'package:session_timer/core/timing/timing_state.dart';
 import 'package:session_timer/features/completion/completion_time_controller.dart';
 import 'package:session_timer/features/completion/completion_time_state.dart';
 import 'package:session_timer/features/flash/flash_event.dart';
@@ -35,10 +36,15 @@ final flashQueueControllerProvider =
 
 class FlashQueueController extends Notifier<FlashQueueState> {
   final Set<String> _firedIds = {};
-  final List<FlashEvent> _queue = [];
-  FlashEvent? _active;
+
+  /// Flashes waiting to play. Each is never empty: the event that plays, then
+  /// the ones folded into it, which take its place if it is dropped.
+  List<List<FlashEvent>> _queue = [];
+
+  /// The playing flash, in the same form. Empty while nothing plays.
+  List<FlashEvent> _active = [];
   CompletionTimeState? _lastCompletion;
-  int? _lastDeadlineT;
+  TimingState _lastTiming = const TimingState();
 
   @override
   FlashQueueState build() {
@@ -50,15 +56,16 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     final completion = completionAsync.value;
     final targets = targetsAsync.value ?? const [];
     final timing = timingAsync.value;
-    final timer = timing?.timerAt(ref.read(correctedNowProvider)());
-    final deadlineT = timing?.state.timer(1).deadlineT;
     final flashPoints = flashPointsAsync.value ?? const [];
     final flashEnabledMinutes = [
       for (final p in flashPoints)
         if (p.flashEnabled) p.minutes,
     ];
 
-    _purgeFiredIdsForSourceChanges(completion, deadlineT);
+    _purgeFiredIdsForSourceChanges(
+      completion,
+      timing?.state ?? const TimingState(),
+    );
 
     // Sorted chronologically so that when several windows open in the same
     // build (e.g. resuming from a long background gap), each new event is
@@ -67,7 +74,7 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     final candidates = [
       ...completionFlashEvents(completion, flashEnabledMinutes),
       ...targetFlashEvents(targets),
-      ...timerFlashEvents(timer, idEpochMs: deadlineT),
+      ...allTimerFlashEvents(timing, ref.read(correctedNowProvider)()),
     ]..sort((a, b) => a.instant.compareTo(b.instant));
 
     // Only trust `candidates` as the full picture when every source
@@ -90,8 +97,13 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     }
     _promoteNextIfIdle();
 
-    return FlashQueueState(active: _active, firedIds: {..._firedIds});
+    return _snapshot();
   }
+
+  FlashQueueState _snapshot() => FlashQueueState(
+    active: _active.firstOrNull,
+    firedIds: {..._firedIds},
+  );
 
   /// A source's state object is replaced on every setTarget()/clear() call
   /// (Riverpod notifiers always construct a fresh instance), even when the
@@ -103,14 +115,18 @@ class FlashQueueController extends Notifier<FlashQueueState> {
   /// that case too.
   void _purgeFiredIdsForSourceChanges(
     CompletionTimeState? completion,
-    int? deadlineT,
+    TimingState timing,
   ) {
     _purgeStaleFiredIds('completion:', completion, _lastCompletion);
     _lastCompletion = completion;
-    if (deadlineT != _lastDeadlineT) {
-      _firedIds.removeWhere((id) => id.startsWith('timer:'));
+    for (var number = 1; number <= maxTimers; number++) {
+      final deadlineT = timing.timer(number).deadlineT;
+      if (deadlineT == _lastTiming.timer(number).deadlineT) continue;
+      _firedIds.removeWhere(
+        (id) => id.startsWith('${timerEventIdPrefix(number)}:'),
+      );
     }
-    _lastDeadlineT = deadlineT;
+    _lastTiming = timing;
   }
 
   /// Drops every fired id under [prefix] when [current] is a different
@@ -123,28 +139,44 @@ class FlashQueueController extends Notifier<FlashQueueState> {
 
   /// Drops queued (not yet playing) events whose id no longer appears among
   /// [candidates] — e.g. a flash point disabled while its event was still
-  /// waiting in `_queue`. Deliberately leaves `_active` alone: interrupting
-  /// an animation already in progress needs `FlashOverlay`'s completion
-  /// callback to validate the event id before calling `advance()`, which is
-  /// a UX decision (cut the flash short vs. let it finish) left for a
+  /// waiting in `_queue`. Deliberately leaves the playing event alone:
+  /// interrupting an animation already in progress needs `FlashOverlay`'s
+  /// completion callback to validate the event id before calling `advance()`,
+  /// which is a UX decision (cut the flash short vs. let it finish) left for a
   /// separate change.
   void _purgeQueuedEventsNoLongerCandidates(List<FlashEvent> candidates) {
     final candidateIds = candidates.map((e) => e.id).toSet();
-    _queue.removeWhere((e) => !candidateIds.contains(e.id));
+    _keepQueued((e) => candidateIds.contains(e.id));
+    _active = [
+      ..._active.take(1),
+      ..._active.skip(1).where((e) => candidateIds.contains(e.id)),
+    ];
+  }
+
+  void _keepQueued(bool Function(FlashEvent event) test) {
+    _queue = [
+      for (final flash in _queue)
+        if (flash.where(test).toList() case final kept when kept.isNotEmpty)
+          kept,
+    ];
   }
 
   /// A new NTP offset moves a timer's instants without changing their ids, so
   /// what is still waiting takes the latest one.
   void _refreshQueuedEvents(List<FlashEvent> candidates) {
     final latest = {for (final event in candidates) event.id: event};
-    for (var i = 0; i < _queue.length; i++) {
-      _queue[i] = latest[_queue[i].id] ?? _queue[i];
-    }
-    _queue.sort((a, b) => a.instant.compareTo(b.instant));
+    _queue = [
+      for (final flash in _queue)
+        [for (final event in flash) latest[event.id] ?? event],
+    ]..sort((a, b) => a.first.instant.compareTo(b.first.instant));
+    _active = [
+      ..._active.take(1),
+      for (final event in _active.skip(1)) latest[event.id] ?? event,
+    ];
   }
 
   void _promoteNextIfIdle() {
-    if (_active == null && _queue.isNotEmpty) {
+    if (_active.isEmpty && _queue.isNotEmpty) {
       _active = _queue.removeAt(0);
     }
   }
@@ -154,9 +186,9 @@ class FlashQueueController extends Notifier<FlashQueueState> {
   /// flashes back-to-back without a gap (spec 3-5-1節: 再生中の演出を中断
   /// せずキューイングして順番に再生する).
   void advance() {
-    _active = null;
+    _active = [];
     _promoteNextIfIdle();
-    state = FlashQueueState(active: _active, firedIds: {..._firedIds});
+    state = _snapshot();
   }
 
   /// Drops every flash — playing or queued — whose instant has already
@@ -173,13 +205,14 @@ class FlashQueueController extends Notifier<FlashQueueState> {
   void dropElapsed({DateTime? now}) {
     now ??= ref.read(correctedNowProvider)();
     final cutoff = now;
-    _queue.removeWhere((event) => !event.instant.isAfter(cutoff));
-    final active = _active;
+    _keepQueued((event) => event.instant.isAfter(cutoff));
+    final active = _active.firstOrNull;
     if (active != null && !active.instant.isAfter(cutoff)) {
-      _active = null;
+      // One folded into it may still be ahead, and plays in its place.
+      _active = _active.where((e) => e.instant.isAfter(cutoff)).toList();
       _promoteNextIfIdle();
     }
-    state = FlashQueueState(active: _active, firedIds: {..._firedIds});
+    state = _snapshot();
   }
 
   void _admit(FlashEvent event, DateTime now) {
@@ -204,7 +237,7 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     // notification is then the only signal the user gets.
     if (ref.read(appInForegroundProvider)()) _cancelNotification(event);
 
-    if (!_isMergeable(event)) _queue.add(event);
+    _enqueue(event);
   }
 
   void _cancelNotification(FlashEvent event) {
@@ -220,13 +253,18 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     );
   }
 
-  /// Whether [event] lands within [_flashMergeThreshold] of the currently
-  /// playing flash or the last queued one — either way it's folded into
-  /// that flash instead of getting its own (spec 3-5-1節).
-  bool _isMergeable(FlashEvent event) {
-    final nearest = _queue.isNotEmpty ? _queue.last : _active;
-    if (nearest == null) return false;
-    return event.instant.difference(nearest.instant).abs() <=
-        _flashMergeThreshold;
+  /// Queues [event], unless it lands within [_flashMergeThreshold] of the last
+  /// queued flash or, with none queued, the playing one — then it's folded
+  /// into that flash instead of getting its own (spec 3-5-1節).
+  void _enqueue(FlashEvent event) {
+    final nearest = _queue.lastOrNull ?? _active;
+    if (nearest.isNotEmpty && _isMergeable(event, nearest.first)) {
+      nearest.add(event);
+    } else {
+      _queue.add([event]);
+    }
   }
+
+  bool _isMergeable(FlashEvent event, FlashEvent into) =>
+      event.instant.difference(into.instant).abs() <= _flashMergeThreshold;
 }
