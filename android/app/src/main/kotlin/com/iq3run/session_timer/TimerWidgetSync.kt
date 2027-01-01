@@ -9,12 +9,9 @@ import com.iq3run.session_timer.TimerWidgetCountdown.applyChronometerOrPlacehold
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 
 /**
- * Redraws every [TimerWidgetProvider] instance from the timing store and
- * (re)arms [TimerWidgetFlashScheduler] for the next flash windows. Called
- * both from `onUpdate` (when Flutter asks for a redraw) and from
- * [TimerWidgetFlashReceiver] (when a previously scheduled flash tick
- * fires) — the same entry point either way, since both just mean "the
- * flash state may have changed, redraw now and re-plan ahead".
+ * Redraws every [TimerWidgetProvider] instance from the timing store.
+ * `onUpdate` uses [apply], which also re-plans the flash alarms; a flash
+ * tick only [redraw]s.
  *
  * Doesn't share [HomeWidgetChronometerPanel]: unlike the other two
  * Chronometer-driven display widgets, this one has a flash state the
@@ -23,6 +20,12 @@ import es.antonborri.home_widget.HomeWidgetLaunchIntent
  */
 object TimerWidgetSync {
     fun apply(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        val deadline = redraw(context, appWidgetManager, appWidgetIds)
+        TimerWidgetFlashScheduler.reschedule(context, deadline)
+    }
+
+    /** Returns the deadline it drew, in `elapsedRealtime` milliseconds. */
+    fun redraw(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray): Long? {
         val deadline = TimingWidgetStore.read(context)?.timerDeadlineElapsed
         val flashing =
             TimerWidgetFlashPoints.isFlashing(deadline, SystemClock.elapsedRealtime())
@@ -30,7 +33,7 @@ object TimerWidgetSync {
         appWidgetIds.forEach { widgetId ->
             appWidgetManager.updateAppWidget(widgetId, buildViews(context, deadline, flashing))
         }
-        TimerWidgetFlashScheduler.reschedule(context, deadline)
+        return deadline
     }
 
     private fun buildViews(context: Context, base: Long?, flashing: Boolean): RemoteViews {

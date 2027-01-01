@@ -18,6 +18,7 @@ class TimerWidgetFlashReceiver : BroadcastReceiver() {
         val appWidgetIds =
             appWidgetManager.getAppWidgetIds(ComponentName(context, TimerWidgetProvider::class.java))
         if (appWidgetIds.isEmpty()) return
-        TimerWidgetSync.apply(context, appWidgetManager, appWidgetIds)
+        // Re-arming mid-window delays the end alarm to AlarmManager's 5s minimum futurity.
+        TimerWidgetSync.redraw(context, appWidgetManager, appWidgetIds)
     }
 }
