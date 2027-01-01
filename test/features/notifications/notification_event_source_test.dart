@@ -76,7 +76,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test(
-    'combines completion, target, and timer candidates from all three '
+    'combines completion, target, and every timer from all three '
     'sources, matching their own pure event-builder functions',
     () async {
       final completionTarget = DateTime(2099, 1, 1, 12);
@@ -101,7 +101,7 @@ void main() {
           timeTargetsControllerProvider.overrideWith(
             () => _FixedTargetsController(targets),
           ),
-          ...fixedTiming(timer),
+          ...fixedTiming(timer, others: {2: timer, 3: timer}),
           flashPointsControllerProvider.overrideWith(
             () => _FixedFlashPointsController(
               _allEnabled(defaultCompletionFlashPointsMinutes),
@@ -129,7 +129,8 @@ void main() {
           defaultCompletionFlashPointsMinutes,
         ),
         ...targetFlashEvents(targets),
-        ...timerFlashEvents(timer),
+        for (final number in [1, 2, 3])
+          ...timerFlashEvents(timer, number: number),
       ].map((e) => e.id).toSet();
 
       expect(actual, expected);
@@ -305,6 +306,36 @@ void main() {
     await timing.startTimer(TimerMode.normal, const Duration(minutes: 5));
     await container.pump();
     expect(changes, 1);
+  });
+
+  test('a change of any timer registers again', () async {
+    final container = ProviderContainer(
+      overrides: fixedTiming(const TimerState()),
+    );
+    addTearDown(container.dispose);
+    var changes = 0;
+    container.listen(notificationCandidateEventsProvider, (_, _) => changes++);
+    await container.read(completionTimeControllerProvider.future);
+    await container.read(timeTargetsControllerProvider.future);
+    await container.read(timingControllerProvider.future);
+    await container.read(flashPointsControllerProvider.future);
+    await container.read(sessionEventControllerProvider.future);
+    await container.read(advanceNotificationSettingsControllerProvider.future);
+    await container.pump();
+    changes = 0;
+
+    final timer = TimerState(
+      targetEpochMs: DateTime(2099).millisecondsSinceEpoch,
+    );
+    (container.read(timingControllerProvider.notifier) as FixedTimingController)
+        .setTimers({3: timer});
+    await container.pump();
+
+    expect(changes, 1);
+    expect(
+      container.read(notificationCandidateEventsProvider)!.map((e) => e.id),
+      timerFlashEvents(timer, number: 3).map((e) => e.id),
+    );
   });
 
   group('when the first load of the timer fails', () {

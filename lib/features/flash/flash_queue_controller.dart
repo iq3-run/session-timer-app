@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:session_timer/core/clock/now_provider.dart';
 import 'package:session_timer/core/lifecycle/app_foreground.dart';
+import 'package:session_timer/core/timing/timing_state.dart';
 import 'package:session_timer/features/completion/completion_time_controller.dart';
 import 'package:session_timer/features/completion/completion_time_state.dart';
 import 'package:session_timer/features/flash/flash_event.dart';
@@ -38,7 +39,7 @@ class FlashQueueController extends Notifier<FlashQueueState> {
   final List<FlashEvent> _queue = [];
   FlashEvent? _active;
   CompletionTimeState? _lastCompletion;
-  int? _lastDeadlineT;
+  TimingState _lastTiming = const TimingState();
 
   @override
   FlashQueueState build() {
@@ -50,15 +51,16 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     final completion = completionAsync.value;
     final targets = targetsAsync.value ?? const [];
     final timing = timingAsync.value;
-    final timer = timing?.timerAt(ref.read(correctedNowProvider)());
-    final deadlineT = timing?.state.timer(1).deadlineT;
     final flashPoints = flashPointsAsync.value ?? const [];
     final flashEnabledMinutes = [
       for (final p in flashPoints)
         if (p.flashEnabled) p.minutes,
     ];
 
-    _purgeFiredIdsForSourceChanges(completion, deadlineT);
+    _purgeFiredIdsForSourceChanges(
+      completion,
+      timing?.state ?? const TimingState(),
+    );
 
     // Sorted chronologically so that when several windows open in the same
     // build (e.g. resuming from a long background gap), each new event is
@@ -67,7 +69,7 @@ class FlashQueueController extends Notifier<FlashQueueState> {
     final candidates = [
       ...completionFlashEvents(completion, flashEnabledMinutes),
       ...targetFlashEvents(targets),
-      ...timerFlashEvents(timer, idEpochMs: deadlineT),
+      ...allTimerFlashEvents(timing, ref.read(correctedNowProvider)()),
     ]..sort((a, b) => a.instant.compareTo(b.instant));
 
     // Only trust `candidates` as the full picture when every source
@@ -103,14 +105,18 @@ class FlashQueueController extends Notifier<FlashQueueState> {
   /// that case too.
   void _purgeFiredIdsForSourceChanges(
     CompletionTimeState? completion,
-    int? deadlineT,
+    TimingState timing,
   ) {
     _purgeStaleFiredIds('completion:', completion, _lastCompletion);
     _lastCompletion = completion;
-    if (deadlineT != _lastDeadlineT) {
-      _firedIds.removeWhere((id) => id.startsWith('timer:'));
+    for (var number = 1; number <= maxTimers; number++) {
+      final deadlineT = timing.timer(number).deadlineT;
+      if (deadlineT == _lastTiming.timer(number).deadlineT) continue;
+      _firedIds.removeWhere(
+        (id) => id.startsWith('${timerEventIdPrefix(number)}:'),
+      );
     }
-    _lastDeadlineT = deadlineT;
+    _lastTiming = timing;
   }
 
   /// Drops every fired id under [prefix] when [current] is a different

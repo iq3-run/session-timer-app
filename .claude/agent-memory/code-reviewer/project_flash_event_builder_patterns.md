@@ -29,3 +29,11 @@ coverage, not a rubber-stamp count update. `flutter test` on both affected test 
 (11/11).
 
 Related: [[project_stopwatch_pr_patterns]], [[project_session_schedule_patterns]]
+
+## Flash queue with several timers (issue #178, reviewed 2027-01-02 JST)
+
+- In `FlashQueueController` a merged event is marked fired and its notification suppressed, but only
+  the event it merged into sits in `_queue`. Anything that drops that queued event (reset, extend,
+  disabled point) silently loses the merged one too. Known; planned for the multi-timer panel step.
+- In queue tests, `firedIds` containing an id does not prove it was kept: a purged event whose window
+  is open or past is admitted again in the same build. Assert the `cancelForEvent` count instead.

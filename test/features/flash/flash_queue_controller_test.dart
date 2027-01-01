@@ -77,6 +77,7 @@ Future<ProviderContainer> _buildContainer({
   List<TimeTarget> targets = const [],
   CompletionTimeState completion = const CompletionTimeState(),
   TimerState timer = const TimerState(),
+  Map<int, TimerState> otherTimers = const {},
   // Empty by default so tests aren't crowded with the 12 default
   // completion-countdown points unless a test opts in.
   List<FlashPointConfig> flashPoints = const [],
@@ -93,7 +94,7 @@ Future<ProviderContainer> _buildContainer({
       timeTargetsControllerProvider.overrideWith(
         () => _FixedTargetsController(targets),
       ),
-      ...fixedTiming(timer),
+      ...fixedTiming(timer, others: otherTimers),
       flashPointsControllerProvider.overrideWith(
         () => _FixedFlashPointsController(flashPoints),
       ),
@@ -195,6 +196,92 @@ void main() {
       container.read(flashQueueControllerProvider);
 
       expect(service.cancelledEventIds, hasLength(1));
+    });
+  });
+
+  group('with several timers', () {
+    final target = DateTime(2099, 1, 1, 12);
+    final timer = TimerState(targetEpochMs: target.millisecondsSinceEpoch);
+    final inWindow = target.subtract(const Duration(seconds: 2));
+
+    String exactId(int number) =>
+        'timer:$number:${target.millisecondsSinceEpoch}:0';
+
+    Future<
+      (
+        ProviderContainer,
+        StreamController<DateTime>,
+        _RecordingNotificationService,
+      )
+    >
+    setUpTimers(Map<int, TimerState> others) async {
+      final clock = StreamController<DateTime>.broadcast();
+      addTearDown(clock.close);
+      final service = _RecordingNotificationService();
+      final container = await _buildContainer(
+        clock: clock,
+        notificationService: service,
+        timer: timer,
+        otherTimers: others,
+      );
+      addTearDown(container.dispose);
+      await _tick(clock, inWindow);
+      container.read(flashQueueControllerProvider); // let it rebuild
+      return (container, clock, service);
+    }
+
+    test('two ending together flash once and cancel both notices', () async {
+      final (container, _, service) = await setUpTimers({2: timer});
+
+      expect(
+        service.cancelledEventIds,
+        unorderedEquals([exactId(1), exactId(2)]),
+      );
+      final queue = container.read(flashQueueControllerProvider.notifier);
+      expect(container.read(flashQueueControllerProvider).active, isNotNull);
+      queue.advance();
+      expect(container.read(flashQueueControllerProvider).active, isNull);
+    });
+
+    test('changing one does not flash another again', () async {
+      final (container, clock, service) = await setUpTimers(const {});
+      expect(service.cancelledEventIds, [exactId(1)]);
+
+      (container.read(
+        timingControllerProvider.notifier,
+      ) as FixedTimingController).setTimers({
+        1: timer,
+        2: TimerState(
+          targetEpochMs: target
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+        ),
+      });
+      await _tick(clock, inWindow.add(const Duration(seconds: 1)));
+
+      expect(
+        container.read(flashQueueControllerProvider).firedIds,
+        contains(exactId(1)),
+      );
+      expect(service.cancelledEventIds, [exactId(1)]);
+    });
+
+    test('resetting one clears only its own fired state', () async {
+      final (container, clock, service) = await setUpTimers({2: timer});
+
+      (container.read(
+        timingControllerProvider.notifier,
+      ) as FixedTimingController).setTimers({1: timer, 2: const TimerState()});
+      await _tick(clock, inWindow.add(const Duration(seconds: 1)));
+
+      final fired = container.read(flashQueueControllerProvider).firedIds;
+      expect(fired, contains(exactId(1)));
+      expect(fired.where((id) => id.startsWith('timer:2:')), isEmpty);
+      // Cleared state would be entered, and its notice cancelled, again.
+      expect(
+        service.cancelledEventIds.where((id) => id == exactId(1)),
+        hasLength(1),
+      );
     });
   });
 
