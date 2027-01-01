@@ -72,6 +72,9 @@ class TimerSection extends ConsumerWidget {
     final result = await showModalBottomSheet<TimerSetupResult>(
       context: context,
       backgroundColor: SessionTimerColors.panel,
+      // Otherwise limited to 9/16 of the screen, too low in landscape.
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (context) => TimerSetupSheet(title: title),
     );
     if (result == null) return;

@@ -33,13 +33,24 @@ class _TimerSetupSheetState extends State<TimerSetupSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _ModeSelector(
-              mode: _mode,
-              onChanged: (mode) => setState(() => _mode = mode),
-            ),
-            _DurationPicker(
-              duration: _duration,
-              onChanged: (duration) => setState(() => _duration = duration),
+            // Only this part scrolls, so that the start button stays in reach
+            // on a short screen.
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    _ModeSelector(
+                      mode: _mode,
+                      onChanged: (mode) => setState(() => _mode = mode),
+                    ),
+                    _DurationPicker(
+                      duration: _duration,
+                      onChanged: (duration) =>
+                          setState(() => _duration = duration),
+                    ),
+                  ],
+                ),
+              ),
             ),
             _StartButton(
               title: widget.title,
@@ -111,8 +122,8 @@ class _StartButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return FilledButton(
       onPressed: enabled ? onPressed : null,
-      // Named here rather than in a heading, which would make the sheet taller
-      // than a landscape screen leaves room for.
+      // Named here rather than in a heading, which would take room from the
+      // picker on a landscape screen.
       child: Text('この設定でスタート（$title）', textAlign: TextAlign.center),
     );
   }

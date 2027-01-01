@@ -14,5 +14,6 @@ metadata:
 - Timer 1 can run from the home-screen widget without a panel; it is not stopped for that.
 - A new persisted controller needs an entry in `PersistenceErrorToast`, `transferKeys` and
   `SettingsTransferService._notifiersOf`. The first was missed here at first (names and layouts).
-- On a short landscape screen `TimerSetupSheet` overflows (about 142 px at 780x360), so its start
-  button is cut off. It did before this change too; reported to the owner.
+- A modal sheet is limited to 9/16 of the screen unless `isScrollControlled`; `TimerSetupSheet`
+  overflowed by about 142 px at 780x360. Fixed in the same PR by pinning the start button and
+  scrolling the rest; check landscape for any new sheet.
