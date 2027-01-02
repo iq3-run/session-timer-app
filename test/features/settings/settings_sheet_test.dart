@@ -414,6 +414,31 @@ void main() {
       );
     });
 
+    testWidgets('a failure also says that the last sync is still in use', (
+      tester,
+    ) async {
+      var online = true;
+      await _pumpAndOpenSheet(
+        tester,
+        fetcher: (host, {required timeout}) async =>
+            online ? 250 : throw Exception('no net'),
+      );
+      await tester.tap(find.byKey(const Key('ntpSyncButton')));
+      await tester.pumpAndSettle();
+
+      online = false;
+      await tester.tap(find.byKey(const Key('ntpSyncButton')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining(
+          '同期失敗（インターネット接続を確認してください）\n'
+          '前回の同期を使用中（誤差補正 250ms） / ',
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('ntp sync failure shows the failure status text', (
       tester,
     ) async {

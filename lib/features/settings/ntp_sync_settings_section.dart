@@ -85,11 +85,11 @@ class _NtpSyncSettingsSectionState extends State<NtpSyncSettingsSection> {
   }
 
   String get _statusText {
-    // `hasError` first: an unexpected `SharedPreferences` failure leaves
-    // `widget.state.value` null too (same as the truly-unsynced case), so
-    // checking value alone would misreport a real failure as "unsynced".
-    if (widget.state.hasError) return _failedStatusText;
+    // `hasError` first: an unexpected `SharedPreferences` failure can leave
+    // the value null too (same as the truly-unsynced case), so checking value
+    // alone would misreport a real failure as "unsynced".
     final syncState = widget.state.value;
+    if (widget.state.hasError) return _failureStatusText(syncState);
     if (syncState == null || syncState.status == NtpSyncStatus.unsynced) {
       return _unsyncedStatusText;
     }
@@ -97,9 +97,18 @@ class _NtpSyncSettingsSectionState extends State<NtpSyncSettingsSection> {
       return _restoredStatusText(syncState);
     }
     if (syncState.status == NtpSyncStatus.syncing) return _syncingStatusText;
-    if (syncState.status == NtpSyncStatus.failed) return _failedStatusText;
+    if (syncState.status == NtpSyncStatus.failed) {
+      return _failureStatusText(syncState);
+    }
     return _syncedStatusText(syncState);
   }
+
+  /// A failure does not undo the last sync, so this also says that one is
+  /// still in use: offline, the sync at launch fails right away.
+  String _failureStatusText(NtpSyncState? syncState) =>
+      syncState?.reference == null
+      ? _failedStatusText
+      : '$_failedStatusText\n${_restoredStatusText(syncState!)}';
 
   String _restoredStatusText(NtpSyncState syncState) =>
       '前回の同期を使用中（誤差補正 ${syncState.offsetMs}ms） / '
