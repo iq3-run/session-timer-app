@@ -239,3 +239,16 @@ other (timer alarms) does not cancel exactly: use the live one for both.
 - Only `main()` may start `NtpAutoSync`; no test may import `main.dart`.
 
 Related: [[project_stopwatch_pr_patterns]], [[project_flash_point_toggle_patterns]]
+
+**Clock drift notice (#201 PR 4, reviewed 2027-01-02 JST).**
+- Shown drift is -offsetMs (positive: device ahead) from the stored offset. A
+  clock put right always clears it: the notice needs 2 s, and
+  `followDeviceClock` follows steps of 1 s. Keep the threshold above that step.
+- `followDeviceClock` does nothing while the sync state is `AsyncError`, although
+  `.value` still holds the old reference. Anything shown from
+  `ntpReferenceProvider` can then be stale for up to an hour, so
+  `clockDriftProvider` hides itself on `hasError`. A failed query is `AsyncData`
+  with status `failed` and is not affected.
+- `PanelGrid` keeps its element in `ClockScreen` only because it is the last
+  child of the Column (matched from the end). A conditional child after it would
+  lose the panels' state.
