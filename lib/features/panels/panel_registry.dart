@@ -38,7 +38,7 @@ Widget buildPanel(PanelPlacement placement) => switch (placement.kind) {
   PanelKind.stopwatch => const StopwatchSection(),
   PanelKind.timer => TimerSection(number: placement.number),
   PanelKind.flashPoints => const FlashPointsChipRow(),
-  PanelKind.minutesLater => const MinutesLaterPanel(),
+  PanelKind.minutesLater => MinutesLaterPanel(number: placement.number),
   PanelKind.analogClock => const AnalogClockPanel(),
   PanelKind.lineUnread => const LineUnreadPanel(),
 };

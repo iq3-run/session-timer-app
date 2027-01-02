@@ -13,7 +13,9 @@ Future<void> _pump(WidgetTester tester, DateTime now) async {
     ProviderScope(
       overrides: [nowProvider.overrideWith((ref) => Stream.value(now))],
       child: const MaterialApp(
-        home: Scaffold(body: SingleChildScrollView(child: MinutesLaterPanel())),
+        home: Scaffold(
+          body: SingleChildScrollView(child: MinutesLaterPanel(number: 1)),
+        ),
       ),
     ),
   );
@@ -87,7 +89,9 @@ void main() {
               child: SizedBox(
                 // The narrowest a panel is ever laid out at.
                 width: 220,
-                child: SingleChildScrollView(child: MinutesLaterPanel()),
+                child: SingleChildScrollView(
+                  child: MinutesLaterPanel(number: 1),
+                ),
               ),
             ),
           ),
@@ -109,6 +113,42 @@ void main() {
     // Six buttons of 40+ wide do not fit in 220: two or three rows, not six.
     expect(rows.length, inInclusiveRange(2, 3));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('each panel has its own minutes and rounding', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [nowProvider.overrideWith((ref) => Stream.value(now))],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  MinutesLaterPanel(number: 1),
+                  MinutesLaterPanel(number: 2),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    List<String> shown(String key) => [
+      for (final text in tester.widgetList<Text>(find.byKey(Key(key))))
+        text.data!,
+    ];
+
+    await tester.tap(find.byKey(const Key('minutesLaterPreset30')).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('minutesLaterPlus')).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('minutesLaterRoundUp')).last);
+    await tester.pumpAndSettle();
+
+    expect(shown('minutesLaterLabel'), ['11分後の時刻', '30分後の時刻']);
+    expect(shown('minutesLaterValue'), ['1:32', '1:55']);
   });
 
   testWidgets('the presets are 15, 30, 60 and 90', (tester) async {
@@ -158,7 +198,9 @@ void main() {
             ]),
           ),
         ],
-        child: const MaterialApp(home: Scaffold(body: MinutesLaterPanel())),
+        child: const MaterialApp(
+          home: Scaffold(body: MinutesLaterPanel(number: 1)),
+        ),
       ),
     );
     await tester.pumpAndSettle();

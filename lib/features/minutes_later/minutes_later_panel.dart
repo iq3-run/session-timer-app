@@ -13,13 +13,17 @@ import 'package:session_timer/features/minutes_later/minutes_later_time.dart';
 /// current as time passes, for announcements like "10-minute break, back at
 /// 1:30".
 class MinutesLaterPanel extends ConsumerWidget {
-  const MinutesLaterPanel({super.key});
+  const MinutesLaterPanel({required this.number, super.key});
+
+  /// Which of the panels this is: each has its own settings.
+  final int number;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings =
-        ref.watch(minutesLaterControllerProvider).value ??
-        const MinutesLaterSettings();
+    final settings = minutesLaterSettingsOf(
+      ref.watch(minutesLaterControllerProvider).value,
+      number,
+    );
     final notifier = ref.read(minutesLaterControllerProvider.notifier);
     final time = minutesLaterTime(
       watchNow(ref),
@@ -58,8 +62,9 @@ class MinutesLaterPanel extends ConsumerWidget {
                 key: const Key('minutesLaterMinus'),
                 label: '−1',
                 semanticsLabel: '1分減らす',
-                onTap: () => notifier.addMinutes(-1),
-                onHoldStep: () => notifier.addMinutes(-minutesLaterHoldStep),
+                onTap: () => notifier.addMinutes(number, -1),
+                onHoldStep: () =>
+                    notifier.addMinutes(number, -minutesLaterHoldStep),
                 holdLabel: '$minutesLaterHoldStep分減らす',
               ),
               for (final preset in minutesLaterPresets)
@@ -68,14 +73,15 @@ class MinutesLaterPanel extends ConsumerWidget {
                   label: '$preset',
                   semanticsLabel: '$preset分後に設定',
                   selected: settings.minutes == preset,
-                  onTap: () => notifier.setMinutes(preset),
+                  onTap: () => notifier.setMinutes(number, preset),
                 ),
               _StepButton(
                 key: const Key('minutesLaterPlus'),
                 label: '+1',
                 semanticsLabel: '1分増やす',
-                onTap: () => notifier.addMinutes(1),
-                onHoldStep: () => notifier.addMinutes(minutesLaterHoldStep),
+                onTap: () => notifier.addMinutes(number, 1),
+                onHoldStep: () =>
+                    notifier.addMinutes(number, minutesLaterHoldStep),
                 holdLabel: '$minutesLaterHoldStep分増やす',
               ),
             ],
@@ -87,6 +93,7 @@ class MinutesLaterPanel extends ConsumerWidget {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => notifier.setRoundUpToFive(
+                    number,
                     roundUp: !settings.roundUpToFive,
                   ),
                   child: const Text(
@@ -98,7 +105,7 @@ class MinutesLaterPanel extends ConsumerWidget {
                   key: const Key('minutesLaterRoundUp'),
                   value: settings.roundUpToFive,
                   onChanged: (value) =>
-                      notifier.setRoundUpToFive(roundUp: value),
+                      notifier.setRoundUpToFive(number, roundUp: value),
                   activeThumbColor: SessionTimerColors.amber,
                 ),
               ],

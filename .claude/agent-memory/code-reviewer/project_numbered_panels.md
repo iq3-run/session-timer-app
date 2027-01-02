@@ -9,6 +9,8 @@ metadata:
 
 - `PanelPlacement.number` identifies the timer, not `id` (`id` is per orientation and reused).
   `PanelKind.maxNumber` is the one place that says which kinds are numbered.
+- "○分後の時刻" is numbered too (part 3). `minutes_later_json` keeps panel 1 at the top level and the
+  rest under `others`, so old and new apps read each other's exports; do not flatten it.
 - `PanelTimers.stoppingLeftOut` compares the layouts in effect before and after a change, so a failed
   save stops nothing. Anything new that replaces layouts has to go through it.
 - Timer 1 can run from the home-screen widget without a panel; it is not stopped for that.

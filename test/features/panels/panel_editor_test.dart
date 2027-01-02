@@ -123,6 +123,27 @@ Future<void> _drag(WidgetTester tester, Offset from, Offset by) async {
 Finder _frame(int id) => find.byKey(ValueKey('panelFrame_$id'));
 
 void main() {
+  testWidgets('the frame says which of its kind a numbered panel is', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      PanelLayout(
+        columns: 4,
+        rows: 8,
+        placements: [
+          _p(1, PanelKind.clock, 0, 0, 2, 2),
+          _p(2, PanelKind.minutesLater, 0, 2, 4, 2),
+          _p(3, PanelKind.minutesLater, 0, 4, 4, 2).copyWith(number: 3),
+        ],
+      ),
+    );
+
+    expect(find.text('現在時刻'), findsOneWidget);
+    expect(find.text('○分後の時刻（1）'), findsOneWidget);
+    expect(find.text('○分後の時刻（3）'), findsOneWidget);
+  });
+
   testWidgets('outside editing there are no frames and panels are live', (
     tester,
   ) async {
