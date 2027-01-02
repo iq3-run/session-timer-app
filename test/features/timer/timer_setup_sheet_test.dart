@@ -8,12 +8,6 @@ Future<TimerSetupResult?> _openSheet(
   Future<void> Function() interact,
 ) async {
   TimerSetupResult? result;
-  // The sheet is about 312px tall and a modal bottom sheet may use only 9/16
-  // of the screen, so the default 600px-high test surface overflows it.
-  tester.view
-    ..physicalSize = const Size(800, 1000)
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
       home: Builder(
@@ -22,7 +16,8 @@ Future<TimerSetupResult?> _openSheet(
             onPressed: () async {
               result = await showModalBottomSheet<TimerSetupResult>(
                 context: context,
-                builder: (context) => const TimerSetupSheet(),
+                isScrollControlled: true,
+                builder: (context) => const TimerSetupSheet(title: 'タイマー2'),
               );
             },
             child: const Text('open'),
@@ -41,7 +36,7 @@ Future<TimerSetupResult?> _openSheet(
 void main() {
   testWidgets('starts a normal 5 minute timer by default', (tester) async {
     final result = await _openSheet(tester, () async {
-      await tester.tap(find.text('この設定でスタート'));
+      await tester.tap(find.text('この設定でスタート（タイマー2）'));
     });
 
     expect(result?.mode, TimerMode.normal);
@@ -52,7 +47,7 @@ void main() {
     final result = await _openSheet(tester, () async {
       await tester.tap(find.text('連動タイマー'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('この設定でスタート'));
+      await tester.tap(find.text('この設定でスタート（タイマー2）'));
     });
 
     expect(result?.mode, TimerMode.linked);

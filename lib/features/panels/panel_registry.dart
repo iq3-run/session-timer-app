@@ -6,6 +6,7 @@ import 'package:session_timer/features/flash/flash_points_chip_row.dart';
 import 'package:session_timer/features/line_unread/line_unread_panel.dart';
 import 'package:session_timer/features/minutes_later/minutes_later_panel.dart';
 import 'package:session_timer/features/panels/panel_kind.dart';
+import 'package:session_timer/features/panels/panel_layout.dart';
 import 'package:session_timer/features/stopwatch/stopwatch_section.dart';
 import 'package:session_timer/features/targets/time_targets_section.dart';
 import 'package:session_timer/features/timer/timer_section.dart';
@@ -27,15 +28,15 @@ const minPanelDesignWidth = 220.0;
 double panelDesignWidthFor(double cellWidth) =>
     cellWidth.clamp(minPanelDesignWidth, panelDesignWidth);
 
-typedef PanelBuilder = Widget Function(PanelKind kind);
+typedef PanelBuilder = Widget Function(PanelPlacement placement);
 
 /// The widget for each [PanelKind].
-Widget buildPanel(PanelKind kind) => switch (kind) {
+Widget buildPanel(PanelPlacement placement) => switch (placement.kind) {
   PanelKind.clock => const CurrentTimeDisplay(),
   PanelKind.completion => const CompletionCountdownSection(),
   PanelKind.targets => const TimeTargetsSection(),
   PanelKind.stopwatch => const StopwatchSection(),
-  PanelKind.timer => const TimerSection(),
+  PanelKind.timer => TimerSection(number: placement.number),
   PanelKind.flashPoints => const FlashPointsChipRow(),
   PanelKind.minutesLater => const MinutesLaterPanel(),
   PanelKind.analogClock => const AnalogClockPanel(),

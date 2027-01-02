@@ -12,7 +12,10 @@ class TimerSetupResult {
 }
 
 class TimerSetupSheet extends StatefulWidget {
-  const TimerSetupSheet({super.key});
+  const TimerSetupSheet({required this.title, super.key});
+
+  /// Which timer is being set.
+  final String title;
 
   @override
   State<TimerSetupSheet> createState() => _TimerSetupSheetState();
@@ -30,15 +33,27 @@ class _TimerSetupSheetState extends State<TimerSetupSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _ModeSelector(
-              mode: _mode,
-              onChanged: (mode) => setState(() => _mode = mode),
-            ),
-            _DurationPicker(
-              duration: _duration,
-              onChanged: (duration) => setState(() => _duration = duration),
+            // Only this part scrolls, so that the start button stays in reach
+            // on a short screen.
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    _ModeSelector(
+                      mode: _mode,
+                      onChanged: (mode) => setState(() => _mode = mode),
+                    ),
+                    _DurationPicker(
+                      duration: _duration,
+                      onChanged: (duration) =>
+                          setState(() => _duration = duration),
+                    ),
+                  ],
+                ),
+              ),
             ),
             _StartButton(
+              title: widget.title,
               enabled: _duration > Duration.zero,
               onPressed: () => Navigator.of(
                 context,
@@ -93,8 +108,13 @@ class _DurationPicker extends StatelessWidget {
 }
 
 class _StartButton extends StatelessWidget {
-  const _StartButton({required this.enabled, required this.onPressed});
+  const _StartButton({
+    required this.title,
+    required this.enabled,
+    required this.onPressed,
+  });
 
+  final String title;
   final bool enabled;
   final VoidCallback onPressed;
 
@@ -102,7 +122,9 @@ class _StartButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return FilledButton(
       onPressed: enabled ? onPressed : null,
-      child: const Text('この設定でスタート'),
+      // Named here rather than in a heading, which would take room from the
+      // picker on a landscape screen.
+      child: Text('この設定でスタート（$title）', textAlign: TextAlign.center),
     );
   }
 }

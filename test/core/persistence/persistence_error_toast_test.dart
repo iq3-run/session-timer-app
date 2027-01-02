@@ -6,7 +6,11 @@ import 'package:session_timer/core/persistence/persistence_error_toast.dart';
 import 'package:session_timer/core/persistence/shared_preferences_provider.dart';
 import 'package:session_timer/features/completion/completion_time_controller.dart';
 import 'package:session_timer/features/flash/flash_points_controller.dart';
+import 'package:session_timer/features/panels/default_panel_layouts.dart';
+import 'package:session_timer/features/panels/panel_layout.dart';
+import 'package:session_timer/features/panels/panel_layouts_controller.dart';
 import 'package:session_timer/features/session_plan/session_plan_controller.dart';
+import 'package:session_timer/features/timer/timer_names_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
@@ -99,6 +103,28 @@ void main() {
 
     await tester.pump(const Duration(seconds: 5));
     expect(_toast, findsNothing);
+  });
+
+  testWidgets('a timer name or a layout that cannot be saved is reported', (
+    tester,
+  ) async {
+    _installFlakyStore().failWrites = true;
+    final container = await _pump(tester);
+
+    await container
+        .read(timerNamesControllerProvider.notifier)
+        .setName(1, '休憩');
+    await tester.pump();
+    expect(find.text(saveFailedMessage), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    expect(_toast, findsNothing);
+
+    await container
+        .read(panelLayoutsControllerProvider.notifier)
+        .setLayout(PanelOrientation.portrait, defaultPortraitAnalogLayout);
+    await tester.pump();
+    expect(find.text(saveFailedMessage), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('a tap dismisses it', (tester) async {

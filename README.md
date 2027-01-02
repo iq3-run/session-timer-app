@@ -78,7 +78,7 @@ lib/
     completion/  # 完了時刻カウントダウン
     targets/     # 指定時刻リスト
     stopwatch/   # ストップウォッチ
-    timer/       # 単独カウントダウンタイマー
+    timer/       # 単独カウントダウンタイマー（番号ごとに最大3本、名前付き）
     timing/      # タイマーとストップウォッチの状態（保存層は packages/timing_store）
     flash/       # フラッシュ演出・キューイング
     notifications/ # フラッシュポイントと、セッションの○日前の端末通知スケジューリング（チャンネルは別）

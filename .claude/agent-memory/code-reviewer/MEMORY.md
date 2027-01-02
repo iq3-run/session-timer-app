@@ -17,3 +17,4 @@
 - [Native licence listing](project_native_license_listing.md) - CRLF safe, desugar not on runtime classpath, how coverage was verified
 - [Timing store plugin](project_timing_store_patterns.md) - result.success(Unit) always errors; test doubles differ from Android org.json/Os.rename
 - [Stopped Chronometer in widgets](project_home_widget_android_patterns.md) - a paused time must be fixed text; facts per Android version are at the end of the file
+- [Numbered panels](project_numbered_panels.md) - timer number vs placement id, stopping timers with their panel, checklist for a new persisted controller

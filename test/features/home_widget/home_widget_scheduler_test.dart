@@ -129,7 +129,7 @@ void main() {
 
       await container
           .read(timingControllerProvider.notifier)
-          .startTimer(TimerMode.normal, const Duration(minutes: 5));
+          .startTimer(1, TimerMode.normal, const Duration(minutes: 5));
       await tester.pump();
 
       expect(gateway.updatedAndroidNames, contains(timerWidgetAndroidName));

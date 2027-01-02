@@ -4,12 +4,18 @@ import 'package:session_timer/features/analog_clock/analog_clock_controller.dart
 import 'package:session_timer/features/auto_dim/auto_dim_settings_controller.dart';
 import 'package:session_timer/features/flash/flash_points_controller.dart';
 import 'package:session_timer/features/keep_screen_on/keep_screen_on_controller.dart';
+import 'package:session_timer/features/panels/panel_kind.dart';
+import 'package:session_timer/features/panels/panel_layout.dart';
+import 'package:session_timer/features/panels/panel_layouts_controller.dart';
 import 'package:session_timer/features/schedule/session_event.dart';
 import 'package:session_timer/features/schedule/session_event_controller.dart';
 import 'package:session_timer/features/session_plan/session_plan_controller.dart';
 import 'package:session_timer/features/settings_transfer/settings_bundle.dart';
 import 'package:session_timer/features/settings_transfer/settings_transfer_service.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
+import 'package:session_timer/features/timer/timer_names_controller.dart';
+import 'package:session_timer/features/timer/timer_state.dart';
+import 'package:session_timer/features/timing/timing_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
@@ -63,6 +69,22 @@ Future<SettingsBundle> _bundleFrom(String text) async {
 }
 
 final _future = DateTime(2099, 5, 1, 9);
+
+const _onlyTimer2 = PanelLayout(
+  columns: 1,
+  rows: 1,
+  placements: [
+    PanelPlacement(
+      id: 1,
+      kind: PanelKind.timer,
+      col: 0,
+      row: 0,
+      colSpan: 1,
+      rowSpan: 1,
+      number: 2,
+    ),
+  ],
+);
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -264,6 +286,60 @@ void main() {
       expect(await device.read(keepScreenOnControllerProvider.future), isFalse);
     },
   );
+
+  test('timer names and numbers arrive on another device', () async {
+    final from = _device();
+    await from.read(timerNamesControllerProvider.notifier).setName(2, '休憩');
+    await from
+        .read(panelLayoutsControllerProvider.notifier)
+        .setLayout(PanelOrientation.portrait, _onlyTimer2);
+    final text = await from
+        .read(settingsTransferServiceProvider)
+        .export(groups: {TransferGroup.settings});
+
+    SharedPreferences.setMockInitialValues({});
+    final to = _device();
+    await to
+        .read(settingsTransferServiceProvider)
+        .apply(await _bundleFrom(text), groups: {TransferGroup.settings});
+
+    expect(await to.read(timerNamesControllerProvider.future), {2: '休憩'});
+    final layouts = await to.read(panelLayoutsControllerProvider.future);
+    expect(layouts.portrait.sameAs(_onlyTimer2), isTrue);
+  });
+
+  test('a running timer survives an import that could not be saved', () async {
+    final store = _FlakyStore.empty();
+    SharedPreferencesStorePlatform.instance = store;
+    final device = _device();
+    final layouts = device.read(panelLayoutsControllerProvider.notifier);
+    await layouts.setLayout(PanelOrientation.portrait, _onlyTimer2);
+    final timing = device.read(timingControllerProvider.notifier);
+    await timing.startTimer(2, TimerMode.normal, const Duration(hours: 1));
+    bool isRunning() =>
+        device.read(timingControllerProvider).value!.state.timer(2).isSet;
+    expect(isRunning(), isTrue);
+    final bundle = await _bundleFrom(
+      '{"app":"session-timer","format":1,"settings":{"keep_screen_on":true}}',
+    );
+    await _warm(device);
+    final service = device.read(settingsTransferServiceProvider);
+
+    store
+      ..writes = 0
+      ..failOn.add(1);
+    final failed = await service.apply(
+      bundle,
+      groups: {TransferGroup.settings},
+    );
+    expect(failed.ok, isFalse);
+    expect(isRunning(), isTrue);
+
+    store.failOn.clear();
+    final saved = await service.apply(bundle, groups: {TransferGroup.settings});
+    expect(saved.ok, isTrue);
+    expect(isRunning(), isFalse);
+  });
 
   test('a storage error is a failed write: stops and puts back', () async {
     final store = _FlakyStore.empty();

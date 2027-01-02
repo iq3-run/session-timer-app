@@ -24,7 +24,11 @@ void main() {
       container.read(flashEventCandidatesProvider).map((e) => e.id),
       [
         for (final number in [1, 2, 3])
-          ...timerFlashEvents(timer, number: number).map((e) => e.id),
+          ...timerFlashEvents(
+            timer,
+            number: number,
+            title: '',
+          ).map((e) => e.id),
       ],
     );
   });

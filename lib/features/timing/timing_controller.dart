@@ -81,22 +81,32 @@ class TimingController extends AsyncNotifier<TimingView> {
     ),
   );
 
-  Future<void> startTimer(TimerMode mode, Duration duration) => _run(
+  Future<void> startTimer(int number, TimerMode mode, Duration duration) =>
+      _run(
+        () => _send(
+          timerOperation(
+            TimerAction.start,
+            number: number,
+            mode: mode,
+            duration: duration,
+          ),
+        ),
+      );
+
+  Future<void> addTime(int number, Duration amount) => _run(
     () => _send(
-      timerOperation(TimerAction.start, mode: mode, duration: duration),
+      timerOperation(TimerAction.addTime, number: number, duration: amount),
     ),
   );
 
-  Future<void> addTime(Duration amount) => _run(
-    () => _send(timerOperation(TimerAction.addTime, duration: amount)),
+  Future<void> quickStart(int number, Duration amount) => _run(
+    () => _send(
+      timerOperation(TimerAction.quickStart, number: number, duration: amount),
+    ),
   );
 
-  Future<void> quickStart(Duration amount) => _run(
-    () => _send(timerOperation(TimerAction.quickStart, duration: amount)),
-  );
-
-  Future<void> resetTimer() =>
-      _run(() => _send(timerOperation(TimerAction.reset)));
+  Future<void> resetTimer(int number) =>
+      _run(() => _send(timerOperation(TimerAction.reset, number: number)));
 
   /// Picks up what a widget recorded while this isolate was not looking.
   Future<void> refresh() => _run(() async {

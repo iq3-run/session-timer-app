@@ -1,6 +1,7 @@
 import 'package:session_timer/core/timing/timing_state.dart';
 import 'package:session_timer/features/completion/completion_time_state.dart';
 import 'package:session_timer/features/targets/time_target.dart';
+import 'package:session_timer/features/timer/timer_names_controller.dart';
 import 'package:session_timer/features/timer/timer_state.dart';
 import 'package:session_timer/features/timing/timing_view.dart';
 
@@ -104,13 +105,19 @@ List<FlashEvent> targetFlashEvents(List<TimeTarget> targets) => [
 /// the same moment keep separate notifications and fired state.
 String timerEventIdPrefix(int number) => 'timer:$number';
 
-/// The flashes of every timer that is set, as of [now].
-List<FlashEvent> allTimerFlashEvents(TimingView? timing, DateTime now) => [
+/// The flashes of every timer that is set, as of [now]. [names] are only for
+/// the wording.
+List<FlashEvent> allTimerFlashEvents(
+  TimingView? timing,
+  DateTime now, {
+  Map<int, String>? names,
+}) => [
   if (timing != null)
     for (var number = 1; number <= maxTimers; number++)
       ...timerFlashEvents(
         timing.timerAt(now, number),
         number: number,
+        title: timerTitle(names, number),
         idEpochMs: timing.state.timer(number).deadlineT,
       ),
 ];
@@ -126,6 +133,7 @@ List<FlashEvent> allTimerFlashEvents(TimingView? timing, DateTime now) => [
 List<FlashEvent> timerFlashEvents(
   TimerState? timer, {
   required int number,
+  required String title,
   int? idEpochMs,
 }) {
   final target = timer?.targetTime;
@@ -136,15 +144,15 @@ List<FlashEvent> timerFlashEvents(
       idEpochMs: idEpochMs,
       target: target,
       minutesBefore: timerFlashPointsMinutes,
-      exactLabel: 'タイマー終了です',
-      labelFor: (m) => 'タイマー残り$m分',
+      exactLabel: '$title 終了です',
+      labelFor: (m) => '$title 残り$m分',
     ),
     ..._secondsBefore(
       idPrefix: timerEventIdPrefix(number),
       idEpochMs: idEpochMs,
       target: target,
       secondsBefore: timerFlashPointsSeconds,
-      labelFor: (s) => 'タイマー残り$s秒',
+      labelFor: (s) => '$title 残り$s秒',
     ),
   ];
 }

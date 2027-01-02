@@ -57,26 +57,11 @@ PanelLayout? _replacing(PanelLayout layout, int id, PanelPlacement moved) {
   ]);
 }
 
-PanelPlacement _copy(
-  PanelPlacement p, {
-  int? col,
-  int? row,
-  int? colSpan,
-  int? rowSpan,
-}) => PanelPlacement(
-  id: p.id,
-  kind: p.kind,
-  col: col ?? p.col,
-  row: row ?? p.row,
-  colSpan: colSpan ?? p.colSpan,
-  rowSpan: rowSpan ?? p.rowSpan,
-);
-
 /// Moves panel [id] so its top-left cell is ([col], [row]).
 PanelLayout? movePanel(PanelLayout layout, int id, int col, int row) {
   final panel = _find(layout, id);
   if (panel == null) return null;
-  return _replacing(layout, id, _copy(panel, col: col, row: row));
+  return _replacing(layout, id, panel.copyWith(col: col, row: row));
 }
 
 /// Resizes panel [id] to [colSpan] × [rowSpan] cells, keeping its top-left.
@@ -91,7 +76,7 @@ PanelLayout? resizePanel(
   return _replacing(
     layout,
     id,
-    _copy(panel, colSpan: colSpan, rowSpan: rowSpan),
+    panel.copyWith(colSpan: colSpan, rowSpan: rowSpan),
   );
 }
 
@@ -108,8 +93,11 @@ PanelLayout? removePanel(PanelLayout layout, int id) {
 /// Adds a panel of [kind] at the first free spot (top to bottom, then left to
 /// right). It asks for the kind's default size, narrowed to the grid, and
 /// settles for a shorter panel (down to half the height) when that is all that
-/// is free. Null when there is no room.
+/// is free. Null when there is no room, or already as many as there can be
+/// (see [PanelLayout.nextNumber]).
 PanelLayout? addPanel(PanelLayout layout, PanelKind kind) {
+  final number = layout.nextNumber(kind);
+  if (number == null) return null;
   final size = defaultPanelSize(kind);
   final colSpan = size.colSpan.clamp(1, layout.columns);
   final rowSpan = size.rowSpan.clamp(1, layout.rows);
@@ -126,6 +114,7 @@ PanelLayout? addPanel(PanelLayout layout, PanelKind kind) {
           row: row,
           colSpan: colSpan,
           rowSpan: rows,
+          number: number,
         );
         if (layout.placements.any((p) => p.overlaps(candidate))) continue;
         return _with(layout, [...layout.placements, candidate]);

@@ -11,6 +11,7 @@ import 'package:session_timer/features/line_unread/line_unread_settings.dart';
 import 'package:session_timer/features/line_unread/line_unread_settings_controller.dart';
 import 'package:session_timer/features/line_unread/line_unread_settings_sheet.dart';
 import 'package:session_timer/features/panels/panel_kind.dart';
+import 'package:session_timer/features/panels/panel_layout.dart';
 import 'package:session_timer/features/panels/panel_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -46,7 +47,17 @@ Future<({ProviderContainer container, FakeLineUnreadBridge bridge})> _pump(
           body: Builder(
             builder: (context) => TextButton(
               key: const Key('open'),
-              onPressed: () => showPanelSettings(context, PanelKind.lineUnread),
+              onPressed: () => showPanelSettings(
+                context,
+                const PanelPlacement(
+                  id: 1,
+                  kind: PanelKind.lineUnread,
+                  col: 0,
+                  row: 0,
+                  colSpan: 1,
+                  rowSpan: 1,
+                ),
+              ),
               child: const Text('open'),
             ),
           ),

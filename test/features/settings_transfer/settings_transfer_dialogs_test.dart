@@ -1,9 +1,19 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:session_timer/features/panels/panel_kind.dart';
+import 'package:session_timer/features/panels/panel_layout.dart';
+import 'package:session_timer/features/panels/panel_layouts_controller.dart';
 import 'package:session_timer/features/settings_transfer/settings_transfer_dialogs.dart';
+import 'package:session_timer/features/timer/timer_names_controller.dart';
+import 'package:session_timer/features/timer/timer_state.dart';
+import 'package:session_timer/features/timing/timing_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/timing.dart';
 
 String? _clipboard;
 
@@ -152,6 +162,68 @@ void main() {
       // The data was replaced; the settings, not in the bundle, stay.
       expect(prefs.getString('time_targets_json'), '[]');
       expect(prefs.getBool('keep_screen_on'), isFalse);
+    });
+
+    testWidgets('says which running timers the layout stops, and stops them', (
+      tester,
+    ) async {
+      final running = TimerState(
+        targetEpochMs: DateTime.now()
+            .add(const Duration(hours: 1))
+            .millisecondsSinceEpoch,
+      );
+      const timer2 = PanelPlacement(
+        id: 1,
+        kind: PanelKind.timer,
+        col: 0,
+        row: 0,
+        colSpan: 1,
+        rowSpan: 1,
+        number: 2,
+      );
+      const layout = PanelLayout(columns: 1, rows: 1, placements: [timer2]);
+      SharedPreferences.setMockInitialValues({
+        ...timingPrefs(others: {1: running, 2: running}),
+        timerNamesJsonKey: '{"2":"休憩"}',
+        panelLayoutsJsonKey: jsonEncode({
+          'version': panelLayoutsVersion,
+          'portrait': layout.toJson(),
+          'landscape': layout.toJson(),
+        }),
+      });
+      await _open(tester, const ImportSettingsDialog());
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ImportSettingsDialog)),
+      );
+      await container.read(panelLayoutsControllerProvider.future);
+      await container.read(timingControllerProvider.future);
+      await container.read(timerNamesControllerProvider.future);
+
+      await tester.enterText(
+        find.byKey(const Key('importTextField')),
+        '{"app":"session-timer","format":1,"settings":{},"data":{}}',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('importCheckButton')));
+      await tester.pumpAndSettle();
+      final note = find.byKey(const Key('importStopsTimersNote'));
+      expect(tester.widget<Text>(note).data, contains('「休憩」'));
+
+      // Without the settings the layout stays, and so does the timer.
+      await tester.tap(find.byKey(const Key('importGroup_settings')));
+      await tester.pumpAndSettle();
+      expect(note, findsNothing);
+      await tester.tap(find.byKey(const Key('importGroup_settings')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('importApplyButton')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('importDone')), findsOneWidget);
+      final state = container.read(timingControllerProvider).value!.state;
+      expect(state.timer(2).isSet, isFalse);
+      // It had no panel before either, so the import did not take it away.
+      expect(state.timer(1).isSet, isTrue);
     });
 
     testWidgets('refuses text that is not a bundle', (tester) async {

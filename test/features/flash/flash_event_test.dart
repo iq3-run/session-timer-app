@@ -113,8 +113,11 @@ void main() {
 
   group('timerFlashEvents', () {
     test('returns nothing when the timer is unset', () {
-      expect(timerFlashEvents(null, number: 1), isEmpty);
-      expect(timerFlashEvents(const TimerState(), number: 1), isEmpty);
+      expect(timerFlashEvents(null, number: 1, title: '休憩'), isEmpty);
+      expect(
+        timerFlashEvents(const TimerState(), number: 1, title: '休憩'),
+        isEmpty,
+      );
     });
 
     test('returns the exact-completion event plus the 5/3/1-minute-before '
@@ -123,6 +126,7 @@ void main() {
       final events = timerFlashEvents(
         TimerState(targetEpochMs: target.millisecondsSinceEpoch),
         number: 1,
+        title: '休憩',
       );
 
       expect(
@@ -135,7 +139,7 @@ void main() {
         (e) => e.id == 'timer:1:${target.millisecondsSinceEpoch}:0',
       );
       expect(exact.instant, target);
-      expect(exact.label, 'タイマー終了です');
+      expect(exact.label, '休憩 終了です');
 
       for (final m in timerFlashPointsMinutes) {
         final event = events.firstWhere((e) => e.id.endsWith(':$m'));
@@ -148,6 +152,7 @@ void main() {
       final events = timerFlashEvents(
         TimerState(targetEpochMs: target.millisecondsSinceEpoch),
         number: 1,
+        title: '休憩',
       );
 
       for (final s in timerFlashPointsSeconds) {
@@ -155,7 +160,7 @@ void main() {
           (e) => e.id == 'timer:1:${target.millisecondsSinceEpoch}:${s}s',
         );
         expect(event.instant, target.subtract(Duration(seconds: s)));
-        expect(event.label, 'タイマー残り$s秒');
+        expect(event.label, '休憩 残り$s秒');
       }
     });
 
@@ -166,7 +171,8 @@ void main() {
 
       final ids = [
         for (final number in [1, 2, 3])
-          for (final e in timerFlashEvents(timer, number: number)) e.id,
+          for (final e in timerFlashEvents(timer, number: number, title: '休憩'))
+            e.id,
       ];
 
       expect(ids.toSet(), hasLength(ids.length));
