@@ -57,8 +57,8 @@ abstract class MutationQueueNotifier<T> extends AsyncNotifier<T> {
   @protected
   T get initialValue;
 
-  /// Reads (and, if the subclass wants, cleans up) the persisted value. Runs
-  /// once from [build].
+  /// Reads the persisted value, leaving out what should not be shown. Nothing
+  /// may be given up in storage here because of a clock that is not certain.
   @protected
   Future<T> loadInitial(SharedPreferences prefs);
 
@@ -119,6 +119,26 @@ abstract class MutationQueueNotifier<T> extends AsyncNotifier<T> {
   Future<void> mutate(T Function(T) update) =>
       _queue.run(() => _mutateNow(update));
 
+  /// Queues a change of the value that is not written, for when what
+  /// [loadInitial] left out is judged again. Nothing happens if [update]
+  /// returns null or if nothing has been loaded.
+  @protected
+  Future<void> revise(Future<T?> Function(T) update) => _queue.run(() async {
+    if (!_initialLoad.isCompleted) await _initialLoad.future;
+    if (!_loaded || !ref.mounted) return;
+    try {
+      // [build] has read the value but may not have published it yet; it
+      // would then overwrite this.
+      await future;
+    } on Object {
+      // A failed write, already reported. The last good value still stands.
+    }
+    final revised = await update(_lastGood);
+    if (revised == null) return;
+    _lastGood = revised;
+    _publish(AsyncData(revised));
+  });
+
   /// Re-reads the stored value and publishes it, for when something outside
   /// this notifier changed it: a home-widget button handled in another
   /// isolate with its own `SharedPreferences` cache, or a settings import
@@ -130,9 +150,9 @@ abstract class MutationQueueNotifier<T> extends AsyncNotifier<T> {
   Future<void> reloadFromStorage() => _queue.run(_reloadNow);
 
   /// Completes once the first load has finished (or failed). A caller that
-  /// is about to write the stored value directly waits for it, so the load's
-  /// own cleanup write can't land after its own. A later rebuild that loads
-  /// again is not covered.
+  /// is about to write the stored value directly waits for it, so that the
+  /// load can't read half of it. A later rebuild that loads again is not
+  /// covered.
   Future<void> get initialLoad => _initialLoad.future;
 
   /// Runs [task] while this notifier's queue is held: every mutation queued

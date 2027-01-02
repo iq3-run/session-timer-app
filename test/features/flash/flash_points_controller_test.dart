@@ -417,21 +417,17 @@ void main() {
       );
 
       test(
-        'an overdue completion time drops every custom point but keeps all '
-        '12 defaults',
+        'an overdue completion time counts as none: every custom point and '
+        'all 12 defaults stay',
         () async {
-          // The real CompletionTimeController self-heals an overdue target
-          // to null before FlashPointsController ever reads it, so this
-          // exact input is unreachable in the running app — this exercises
-          // _applyStartupRules' arithmetic in isolation via the fixed
-          // fixture, as a belt-and-suspenders check.
           final overdue = DateTime.now().subtract(const Duration(hours: 1));
           final points = await _buildWithCompletion([99, 7], overdue);
 
-          expect(
-            _minutes(points).toSet(),
-            defaultCompletionFlashPointsMinutes.toSet(),
-          );
+          expect(_minutes(points).toSet(), {
+            ...defaultCompletionFlashPointsMinutes,
+            99,
+            7,
+          });
         },
       );
 

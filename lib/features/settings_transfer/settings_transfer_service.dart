@@ -73,8 +73,7 @@ class SettingsTransferService {
         if (groups.contains(group) && bundle.has(group)) group,
     ];
     final owners = [for (final group in applied) ..._notifiersOf(group)];
-    // A controller that has not loaded yet writes its cleaned-up value when
-    // it does; let that happen before the import's own writes.
+    // A controller that is still loading must not read a half-done import.
     await Future.wait([for (final n in owners) n.initialLoad]);
 
     // Hold every affected controller's queue for the whole import. A
