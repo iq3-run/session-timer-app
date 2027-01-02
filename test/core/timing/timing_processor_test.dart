@@ -144,6 +144,47 @@ void main() {
     );
   });
 
+  test('a lap longer than the elapsed time set is cut to it', () async {
+    await record(0, stopwatchOperation(StopwatchAction.start));
+    await record(10000, stopwatchOperation(StopwatchAction.lap));
+    await record(
+      60000,
+      stopwatchOperation(
+        StopwatchAction.setElapsed,
+        value: const Duration(seconds: 20),
+      ),
+    );
+
+    final stopwatch = (await process()).stopwatch;
+    expect((stopwatch.accumulatedMs, stopwatch.lapStartMs), (20000, 0));
+  });
+
+  test('an idle stopwatch has no lap', () async {
+    await record(0, stopwatchOperation(StopwatchAction.start));
+    await record(10000, stopwatchOperation(StopwatchAction.lap));
+    await record(25000, stopwatchOperation(StopwatchAction.pause));
+    await record(
+      30000,
+      stopwatchOperation(StopwatchAction.setElapsed, value: Duration.zero),
+    );
+    expect((await process()).stopwatch.lapStartMs, isNull);
+
+    // Pressed before the screen showed the reset.
+    await record(40000, stopwatchOperation(StopwatchAction.start));
+    await record(50000, stopwatchOperation(StopwatchAction.reset));
+    await record(50100, stopwatchOperation(StopwatchAction.lap));
+    await record(60000, stopwatchOperation(StopwatchAction.start));
+    expect((await process()).stopwatch.lapStartMs, isNull);
+
+    // Started, lapped and paused before any time passed.
+    await record(70000, stopwatchOperation(StopwatchAction.reset));
+    await record(80000, stopwatchOperation(StopwatchAction.start));
+    await record(80000, stopwatchOperation(StopwatchAction.lap));
+    await record(80000, stopwatchOperation(StopwatchAction.pause));
+    final stopwatch = (await process()).stopwatch;
+    expect((stopwatch.isIdle, stopwatch.lapStartMs), (true, null));
+  });
+
   test('each operation is applied once however often it runs', () async {
     await record(0, start(TimerMode.normal));
     await record(1000, add30());

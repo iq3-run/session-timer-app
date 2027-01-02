@@ -30,6 +30,9 @@ class TimedStopwatch {
 
   bool get isRunning => runningSinceT != null;
 
+  /// Nothing has been timed, so there is nothing for a lap to begin at.
+  bool get isIdle => !isRunning && accumulatedMs == 0;
+
   int elapsedMsAt(int t) {
     final since = runningSinceT;
     if (since == null || t < since) return accumulatedMs;
@@ -45,18 +48,26 @@ class TimedStopwatch {
           uncertain: uncertain,
         );
 
-  TimedStopwatch pausedAt(int t) => TimedStopwatch(
-    accumulatedMs: elapsedMsAt(t),
-    lapStartMs: lapStartMs,
-    uncertain: uncertain,
-  );
+  /// Paused before any time has passed, it is idle and has no lap.
+  TimedStopwatch pausedAt(int t) {
+    final elapsed = elapsedMsAt(t);
+    return TimedStopwatch(
+      accumulatedMs: elapsed,
+      lapStartMs: elapsed == 0 ? null : lapStartMs,
+      uncertain: uncertain,
+    );
+  }
 
-  TimedStopwatch lappedAt(int t) => TimedStopwatch(
-    accumulatedMs: accumulatedMs,
-    runningSinceT: runningSinceT,
-    lapStartMs: elapsedMsAt(t),
-    uncertain: uncertain,
-  );
+  /// Unchanged when idle: a press can be recorded just after a reset that the
+  /// screen did not show yet.
+  TimedStopwatch lappedAt(int t) => isIdle
+      ? this
+      : TimedStopwatch(
+          accumulatedMs: accumulatedMs,
+          runningSinceT: runningSinceT,
+          lapStartMs: elapsedMsAt(t),
+          uncertain: uncertain,
+        );
 
   TimedStopwatch markedUncertain() => !isRunning
       ? this

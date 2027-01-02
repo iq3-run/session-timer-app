@@ -19,3 +19,7 @@ metadata:
 - A modal sheet is limited to 9/16 of the screen unless `isScrollControlled`; `TimerSetupSheet`
   overflowed by about 142 px at 780x360. Fixed in the same PR by pinning the start button and
   scrolling the rest; check landscape for any new sheet.
+- Laps (part 4): an idle stopwatch (stopped at 0) must have no `lapStartMs`; `lappedAt`,
+  `pausedAt` and `_withElapsed` keep that, not the screen, because a widget reset or a slow store can get ahead of it.
+- A panel is scaled by a `FittedBox`, so a line or a wrapped button that appears shrinks all of it.
+  Measure the real panel in both orientations; the test font is wider than the device's.
