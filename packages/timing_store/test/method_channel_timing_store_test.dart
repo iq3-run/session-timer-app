@@ -65,4 +65,22 @@ void main() {
     expect(arguments['processed'], [1, 2]);
     expect(arguments['state'], '{"x":1}');
   });
+
+  test('reads and writes the clock reference', () async {
+    const reference = MethodChannelClockReferenceStore();
+    reply = 7;
+    expect(await reference.bootCount(), 7);
+    reply = null;
+    expect(await reference.bootCount(), isNull);
+    expect(await reference.read(), isNull);
+    await reference.write('text');
+
+    expect(calls.map((call) => call.method), [
+      'bootCount',
+      'bootCount',
+      'readClockReference',
+      'writeClockReference',
+    ]);
+    expect(calls.last.arguments, {'text': 'text'});
+  });
 }

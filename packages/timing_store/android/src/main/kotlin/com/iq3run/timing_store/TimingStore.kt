@@ -10,6 +10,7 @@ import java.io.IOException
 import java.util.UUID
 
 private const val FILE = "timing_store.json"
+private const val CLOCK_REFERENCE_FILE = "clock_reference.json"
 
 // 2026-01-01 UTC, before this app existed: only a reset clock reads earlier. It
 // must not move with updates, or older checkpoints would start to look wrong.
@@ -34,6 +35,20 @@ object TimingStore {
         ),
     )
 
+    @Volatile private var reference: ClockReferenceFile? = null
+
+    // Not backed up either: it describes this device's clock.
+    fun clockReferenceOf(context: Context): ClockReferenceFile = reference ?: synchronized(this) {
+        reference ?: ClockReferenceFile(
+            File(context.applicationContext.noBackupFilesDir, CLOCK_REFERENCE_FILE),
+            ::rename,
+        ).also { reference = it }
+    }
+
+    /** Changes at every boot; null where the device does not count them. */
+    fun bootCount(context: Context): Int? =
+        Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1).takeIf { it >= 0 }
+
     private fun rename(source: File, target: File) {
         try {
             Os.rename(source.path, target.path)
@@ -42,12 +57,9 @@ object TimingStore {
         }
     }
 
-    private fun read(context: Context): ClockReading {
-        val bootCount = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
-        return ClockReading(
-            elapsed = SystemClock.elapsedRealtime(),
-            wall = System.currentTimeMillis(),
-            bootCount = bootCount.takeIf { it >= 0 },
-        )
-    }
+    private fun read(context: Context) = ClockReading(
+        elapsed = SystemClock.elapsedRealtime(),
+        wall = System.currentTimeMillis(),
+        bootCount = bootCount(context),
+    )
 }

@@ -25,8 +25,14 @@ class TimingStorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         try {
-            val store = TimingStore.of(binding.applicationContext)
-            val reply = StoreCalls(store) { call.argument<Any>(it) }.run(call.method)
+            val context = binding.applicationContext
+            val calls = StoreCalls(
+                store = TimingStore.of(context),
+                reference = TimingStore.clockReferenceOf(context),
+                bootCount = { TimingStore.bootCount(context) },
+                argument = { call.argument<Any>(it) },
+            )
+            val reply = calls.run(call.method)
             if (reply === UnknownMethod) result.notImplemented() else result.success(reply)
         } catch (e: Exception) {
             result.error(CHANNEL, e.toString(), null)

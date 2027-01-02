@@ -59,3 +59,14 @@ abstract interface class TimingStore {
 
   Future<void> reset();
 }
+
+/// Keeps what the last time sync found, out of the device's backup.
+abstract interface class ClockReferenceStore {
+  /// Changes at every boot; null where the device does not count them.
+  Future<int?> bootCount();
+
+  /// What [write] stored last, or null.
+  Future<String?> read();
+
+  Future<void> write(String text);
+}
