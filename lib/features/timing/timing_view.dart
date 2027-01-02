@@ -43,9 +43,15 @@ class TimingView {
   StopwatchState stopwatchAt(DateTime now) {
     final stopwatch = state.stopwatch;
     final elapsed = stopwatch.elapsedMsAt(t);
-    if (!stopwatch.isRunning) return StopwatchState(accumulatedMs: elapsed);
+    if (!stopwatch.isRunning) {
+      return StopwatchState(
+        accumulatedMs: elapsed,
+        lapStartMs: stopwatch.lapStartMs,
+      );
+    }
     return StopwatchState(
       runningSinceEpochMs: now.millisecondsSinceEpoch - elapsed,
+      lapStartMs: stopwatch.lapStartMs,
     );
   }
 

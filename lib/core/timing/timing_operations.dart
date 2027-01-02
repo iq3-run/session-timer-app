@@ -99,8 +99,10 @@ TimingState _restart(TimingState state, int t) => state.copyWith(
 
 TimedStopwatch _withElapsed(TimedStopwatch stopwatch, int ms, int t) {
   final elapsed = clampToNonNegativeMs(ms);
-  // The current lap keeps its length.
-  final lap = stopwatch.lapStartMs;
+  // The current lap keeps its length, or as much of it as fits in [elapsed].
+  // Set to zero while stopped, the stopwatch is idle and has none.
+  final idle = elapsed == 0 && !stopwatch.isRunning;
+  final lap = idle ? null : stopwatch.lapStartMs;
   final shift = elapsed - stopwatch.elapsedMsAt(t);
   return TimedStopwatch(
     accumulatedMs: elapsed,

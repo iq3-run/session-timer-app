@@ -12,6 +12,12 @@ import 'package:session_timer/features/timing/timing_view.dart';
 
 const _tickInterval = Duration(milliseconds: 100);
 
+/// Narrower than the default padding, so that both buttons fit on one line
+/// even in the narrowest panel.
+final ButtonStyle _buttonStyle = TextButton.styleFrom(
+  padding: const EdgeInsets.symmetric(horizontal: 8),
+);
+
 class StopwatchSection extends ConsumerWidget {
   const StopwatchSection({super.key});
 
@@ -20,6 +26,8 @@ class StopwatchSection extends ConsumerWidget {
     final view = ref.watch(timingControllerProvider).value;
     final notifier = ref.read(timingControllerProvider.notifier);
     final state = view?.stopwatchAt(DateTime.now());
+    final idle = view?.state.stopwatch.isIdle ?? true;
+    final hasLap = state?.lapStartMs != null;
 
     return Container(
       padding: const EdgeInsets.only(top: 8),
@@ -42,27 +50,43 @@ class StopwatchSection extends ConsumerWidget {
                 _ElapsedTime(view: view),
                 if (view?.state.stopwatch.uncertain ?? false)
                   const UncertainNotice(),
-                const Text(
-                  'タップで開始/一時停止・長押しでリセット・ダブルタップでリスタート',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: SessionTimerColors.muted,
+                // Gives its place to the lap: the panel is scaled to fit its
+                // cell, so a line more would shrink all of it.
+                if (!hasLap)
+                  const Text(
+                    'タップで開始/一時停止・長押しでリセット・ダブルタップでリスタート',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: SessionTimerColors.muted,
+                    ),
                   ),
-                ),
               ],
             ),
           ),
           const TimingUnavailableNotice(),
           // Outside the GestureDetector on purpose: a double-tap recognizer
-          // above it would delay this button's tap by the double-tap window
-          // and let a quick second tap restart the stopwatch.
-          TextButton.icon(
-            key: const Key('adjustStopwatch'),
-            onPressed: state == null
-                ? null
-                : () => _adjust(context, notifier, view!),
-            icon: const Icon(Icons.edit, size: 16),
-            label: const Text('経過時間を調整'),
+          // above them would delay these buttons' taps by the double-tap
+          // window and let a quick second tap restart the stopwatch.
+          Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              TextButton.icon(
+                key: const Key('adjustStopwatch'),
+                style: _buttonStyle,
+                onPressed: state == null
+                    ? null
+                    : () => _adjust(context, notifier, view!),
+                icon: const Icon(Icons.edit, size: 16),
+                label: const Text('経過時間を調整'),
+              ),
+              TextButton.icon(
+                key: const Key('lapStopwatch'),
+                style: _buttonStyle,
+                onPressed: idle ? null : notifier.lapStopwatch,
+                icon: const Icon(Icons.flag_outlined, size: 16),
+                label: const Text('区間'),
+              ),
+            ],
           ),
         ],
       ),
@@ -153,14 +177,28 @@ class _ElapsedTimeState extends State<_ElapsedTime> {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final elapsed =
-        widget.view?.stopwatchAt(now).elapsedAt(now) ?? Duration.zero;
-    return Text(
-      formatElapsedTenths(elapsed),
-      style: SessionTimerTextStyles.value.copyWith(
-        fontSize: 40,
-        color: SessionTimerColors.white,
-      ),
+    final state = widget.view?.stopwatchAt(now);
+    final lap = state?.lapAt(now);
+    return Column(
+      children: [
+        Text(
+          formatElapsedTenths(state?.elapsedAt(now) ?? Duration.zero),
+          style: SessionTimerTextStyles.value.copyWith(
+            fontSize: 40,
+            color: SessionTimerColors.white,
+          ),
+        ),
+        if (lap != null)
+          Text(
+            '区間 ${formatElapsedTenths(lap)}',
+            key: const Key('lapValue'),
+            style: SessionTimerTextStyles.value.copyWith(
+              fontSize: 20,
+              height: 1,
+              color: SessionTimerColors.white,
+            ),
+          ),
+      ],
     );
   }
 }

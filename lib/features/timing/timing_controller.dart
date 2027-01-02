@@ -75,6 +75,10 @@ class TimingController extends AsyncNotifier<TimingView> {
   Future<void> restartStopwatch() =>
       _run(() => _send(stopwatchOperation(StopwatchAction.restart)));
 
+  /// Starts timing a lap from here, or starts it over.
+  Future<void> lapStopwatch() =>
+      _run(() => _send(stopwatchOperation(StopwatchAction.lap)));
+
   Future<void> setElapsed(Duration elapsed) => _run(
     () => _send(
       stopwatchOperation(StopwatchAction.setElapsed, value: elapsed),

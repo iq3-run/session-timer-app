@@ -4,10 +4,17 @@
 int clampToNonNegativeMs(int ms) => ms < 0 ? 0 : ms;
 
 class StopwatchState {
-  const StopwatchState({this.accumulatedMs = 0, this.runningSinceEpochMs});
+  const StopwatchState({
+    this.accumulatedMs = 0,
+    this.runningSinceEpochMs,
+    this.lapStartMs,
+  });
 
   final int accumulatedMs;
   final int? runningSinceEpochMs;
+
+  /// The elapsed time at which the current lap began; null without one.
+  final int? lapStartMs;
 
   bool get isRunning => runningSinceEpochMs != null;
 
@@ -17,6 +24,15 @@ class StopwatchState {
         : now.millisecondsSinceEpoch - runningSinceEpochMs!;
     return Duration(
       milliseconds: accumulatedMs + clampToNonNegativeMs(rawRunningMs),
+    );
+  }
+
+  /// How long the current lap has lasted; null without one.
+  Duration? lapAt(DateTime now) {
+    final start = lapStartMs;
+    if (start == null) return null;
+    return Duration(
+      milliseconds: clampToNonNegativeMs(elapsedAt(now).inMilliseconds - start),
     );
   }
 }
