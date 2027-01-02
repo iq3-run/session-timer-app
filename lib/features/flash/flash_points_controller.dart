@@ -1,8 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:session_timer/core/clock/now_provider.dart';
+import 'package:session_timer/core/clock/load_moment.dart';
 import 'package:session_timer/core/persistence/mutation_queue_notifier.dart';
 import 'package:session_timer/features/completion/completion_time_controller.dart';
 import 'package:session_timer/features/flash/flash_event.dart';
@@ -19,11 +20,11 @@ final flashPointsControllerProvider =
 /// 完了◯分前 flash points, user-editable via the settings sheet, each with
 /// its own flash/notify toggle (see `FlashPointConfig`).
 ///
-/// The 12 defaults ([defaultCompletionFlashPointsMinutes]) are a baseline
-/// applied once per load (`loadInitial`, i.e. app startup, or the retry of
-/// a failed load — not on a rebuild that keeps the in-memory value; mirrors
-/// `CompletionTimeController`'s own "clear an overdue target at startup"
-/// rule, not a continuous check): a default already present always stays.
+/// The 12 defaults ([defaultCompletionFlashPointsMinutes]) are what someone who
+/// never changed anything has, and a baseline applied once per load
+/// (`loadInitial`, i.e. app startup, or the retry of a failed load — not on a
+/// rebuild that keeps the in-memory value, nor continuously): a default already
+/// present always stays.
 /// A default missing from the persisted list (the user removed it) is
 /// revived once its own moment (completion time − minutes) has passed —
 /// or unconditionally if no completion time is set at all, since there's
@@ -34,8 +35,34 @@ final flashPointsControllerProvider =
 /// their own moment has passed — see [_applyStartupRules]. A revived
 /// default always comes back with both toggles ON — its prior toggle state
 /// isn't remembered while it was absent.
+///
+/// What the rules change is stored, or the next load would start from the old
+/// list and could decide otherwise. Only a clock that is certain may do that:
+/// before, the changes are shown but not stored, and once the clock is certain,
+/// those it would not have made are undone, except where the user has touched
+/// the point since.
 class FlashPointsController
     extends MutationQueueNotifier<List<FlashPointConfig>> {
+  /// What the rules changed by a clock that was not certain.
+  _Unsure _unsure = const _Unsure();
+
+  /// What [_unsure] becomes when the running change has been stored.
+  _Unsure? _nextUnsure;
+
+  late LoadMoment _judgedAt;
+
+  /// The stored completion time the rules were applied with, if it has not
+  /// passed by [_judgedAt].
+  DateTime? _judgedWith;
+
+  @override
+  Future<List<FlashPointConfig>> build() {
+    ref.listen(clockIsCertainProvider, (_, certain) {
+      if (certain) unawaited(_settle());
+    });
+    return super.build();
+  }
+
   @override
   @protected
   List<FlashPointConfig> get initialValue => const [];
@@ -50,29 +77,87 @@ class FlashPointsController
   @protected
   Future<List<FlashPointConfig>> loadInitial(SharedPreferences prefs) async {
     final raw = prefs.getString(flashPointsMinutesJsonKey);
-    final loaded = raw == null
-        ? const <FlashPointConfig>[]
-        : _readPersisted(raw);
+    final loaded = raw == null ? _defaults : _readPersisted(raw);
 
     // A one-time read (not ref.watch) — this rule only ever applies at
     // startup, so a later completion-time change must not re-trigger it.
     final completion = await ref.read(completionTimeControllerProvider.future);
+    final stored = ref
+        .read(completionTimeControllerProvider.notifier)
+        .unsureTime;
+    final moment = await ref.read(loadMomentProvider)();
     final points = _applyStartupRules(
       loaded,
       completion.targetTime,
-      ref.read(correctedNowProvider)(),
+      moment.time,
     );
-
-    await persist(prefs, points);
+    final changes = _Unsure(
+      dropped: _missingFrom(points, loaded),
+      revived: {for (final p in _missingFrom(loaded, points)) p.minutes},
+    );
+    _judgedAt = moment;
+    _judgedWith = completion.targetTime ?? stored;
+    _nextUnsure = null;
+    _unsure = moment.wasCertain ? const _Unsure() : changes;
+    if (moment.wasCertain && !changes.isEmpty) {
+      try {
+        await persist(prefs, points);
+      } on Object catch (error) {
+        // What was read is good, and the next load comes to the same result.
+        debugPrint('FlashPointsController: storing the load failed: $error');
+      }
+    }
     return points;
   }
 
-  /// See the class doc for the rule. Note: `completionTarget` is never
-  /// actually overdue here in practice — `CompletionTimeController`
-  /// self-heals an expired target to null before this read resolves (see
-  /// `CompletionTimeController.build()`). The "overdue but non-null" case
-  /// this handles is belt-and-suspenders, not something that currently
-  /// fires.
+  static final List<FlashPointConfig> _defaults = [
+    for (final m in defaultCompletionFlashPointsMinutes)
+      FlashPointConfig(minutes: m),
+  ];
+
+  /// Undoes what the rules would not have changed by the right time, and
+  /// stores the rest.
+  Future<void> _settle() async {
+    // Also while a load is running: it judges at its end, by then certain.
+    if (_unsure.isEmpty) return;
+    await mutate((shown) {
+      final now = _judgedAt.time;
+      final stored = _judgedWith;
+      final target = stored != null && stored.isAfter(now) ? stored : null;
+      bool passed(int minutes) =>
+          target == null || _hasPassed(minutes, target, now);
+      final unsure = _unsure;
+      _nextUnsure = const _Unsure();
+      return [
+        for (final p in shown)
+          if (!unsure.revived.contains(p.minutes) || passed(p.minutes)) p,
+        for (final p in unsure.dropped)
+          if (target == null || !passed(p.minutes)) p,
+      ];
+    });
+  }
+
+  /// Those of [points] whose minutes are not in [present].
+  List<FlashPointConfig> _missingFrom(
+    List<FlashPointConfig> present,
+    List<FlashPointConfig> points,
+  ) {
+    final minutes = {for (final p in present) p.minutes};
+    return points.where((p) => !minutes.contains(p.minutes)).toList();
+  }
+
+  /// A change the user makes to the point at [minutes], after which the clock
+  /// has no more say in it.
+  Future<void> _edit(
+    int minutes,
+    List<FlashPointConfig> Function(List<FlashPointConfig>) update,
+  ) => mutate((points) {
+    _nextUnsure = _unsure.without(minutes);
+    return update(points);
+  });
+
+  /// See the class doc for the rule. A [completionTarget] that has passed is
+  /// read as null by `CompletionTimeController`, so it does not get here.
   List<FlashPointConfig> _applyStartupRules(
     List<FlashPointConfig> persisted,
     DateTime? completionTarget,
@@ -129,17 +214,21 @@ class FlashPointsController
 
   Future<void> addPoint(int minutes) {
     if (minutes <= 0) return Future.value();
-    return mutate(
+    return _edit(
+      minutes,
       (points) => points.any((p) => p.minutes == minutes)
           ? points
           : [...points, FlashPointConfig(minutes: minutes)],
     );
   }
 
-  Future<void> removePoint(int minutes) =>
-      mutate((points) => points.where((p) => p.minutes != minutes).toList());
+  Future<void> removePoint(int minutes) => _edit(
+    minutes,
+    (points) => points.where((p) => p.minutes != minutes).toList(),
+  );
 
-  Future<void> setFlashEnabled(int minutes, {required bool enabled}) => mutate(
+  Future<void> setFlashEnabled(int minutes, {required bool enabled}) => _edit(
+    minutes,
     (points) => _updatePoint(points, minutes, (p) {
       return p.copyWith(flashEnabled: enabled);
     }),
@@ -149,7 +238,8 @@ class FlashPointsController
   /// disables the control in that state, and this is the defensive second
   /// layer (see `FlashPointConfig.copyWith`, which already forces
   /// `notifyEnabled` false whenever `flashEnabled` is false).
-  Future<void> setNotifyEnabled(int minutes, {required bool enabled}) => mutate(
+  Future<void> setNotifyEnabled(int minutes, {required bool enabled}) => _edit(
+    minutes,
     (points) => _updatePoint(points, minutes, (p) {
       if (!p.flashEnabled) return p;
       return p.copyWith(notifyEnabled: enabled);
@@ -167,24 +257,23 @@ class FlashPointsController
     ];
   }
 
-  /// Corrupt or unparseable data degrades to "no custom points" rather than
-  /// re-seeding defaults directly — [_applyStartupRules] adds the defaults
-  /// back unconditionally regardless of what this returns. Data from the
-  /// pre-toggle `List<int>` format also degrades this way (every element
-  /// fails the `Map` check), resetting to the default baseline.
+  /// Corrupt or unparseable data reads as never changed, i.e. the defaults.
+  /// So does data from the pre-toggle `List<int>` format, where every element
+  /// fails the `Map` check.
   List<FlashPointConfig> _readPersisted(String raw) {
     final Object? decoded;
     try {
       decoded = jsonDecode(raw);
     } on FormatException {
-      return const [];
+      return _defaults;
     }
-    if (decoded is! List) return const [];
-    return decoded
+    if (decoded is! List) return _defaults;
+    final points = decoded
         .whereType<Map<String, dynamic>>()
         .map(FlashPointConfig.tryFromJson)
         .nonNulls
         .toList();
+    return points.isEmpty && decoded.isNotEmpty ? _defaults : points;
   }
 
   @override
@@ -192,10 +281,35 @@ class FlashPointsController
   Future<bool> persist(
     SharedPreferences prefs,
     List<FlashPointConfig> value,
-  ) {
-    return prefs.setString(
+  ) async {
+    final unsure = _nextUnsure ?? _unsure;
+    _nextUnsure = null;
+    final all = [
+      for (final p in value)
+        if (!unsure.revived.contains(p.minutes)) p,
+      ..._missingFrom(value, unsure.dropped),
+    ];
+    final persisted = await prefs.setString(
       flashPointsMinutesJsonKey,
-      jsonEncode(value.map((p) => p.toJson()).toList()),
+      jsonEncode(all.map((p) => p.toJson()).toList()),
     );
+    if (persisted) _unsure = unsure;
+    return persisted;
   }
+}
+
+/// Points the startup rules dropped and revived without being certain.
+@immutable
+class _Unsure {
+  const _Unsure({this.dropped = const [], this.revived = const {}});
+
+  final List<FlashPointConfig> dropped;
+  final Set<int> revived;
+
+  bool get isEmpty => dropped.isEmpty && revived.isEmpty;
+
+  _Unsure without(int minutes) => _Unsure(
+    dropped: dropped.where((p) => p.minutes != minutes).toList(),
+    revived: {...revived}..remove(minutes),
+  );
 }

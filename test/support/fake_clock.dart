@@ -32,9 +32,14 @@ class FakeClockReferenceStore implements ClockReferenceStore {
   @override
   Future<int?> bootCount() async => boot;
 
+  /// Runs before each read, to hold it up.
+  Future<void> Function()? beforeRead;
+
   @override
-  Future<String?> read() async =>
-      failReads ? throw Exception('unreadable') : text;
+  Future<String?> read() async {
+    await beforeRead?.call();
+    return failReads ? throw Exception('unreadable') : text;
+  }
 
   @override
   Future<void> write(String text) async {

@@ -420,8 +420,8 @@ void main() {
         'an overdue completion time drops every custom point but keeps all '
         '12 defaults',
         () async {
-          // The real CompletionTimeController self-heals an overdue target
-          // to null before FlashPointsController ever reads it, so this
+          // The real CompletionTimeController reads an overdue target
+          // as null before FlashPointsController ever reads it, so this
           // exact input is unreachable in the running app — this exercises
           // _applyStartupRules' arithmetic in isolation via the fixed
           // fixture, as a belt-and-suspenders check.

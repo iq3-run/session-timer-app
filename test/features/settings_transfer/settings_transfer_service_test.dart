@@ -54,8 +54,8 @@ ProviderContainer _device() {
   return container;
 }
 
-/// Lets every controller finish its first load, which writes its cleaned-up
-/// value, so a test that counts writes starts after those.
+/// Lets every controller finish its first load, so a test that counts writes
+/// starts after any that a load makes.
 Future<void> _warm(ProviderContainer device) => Future.wait([
   device.read(keepScreenOnControllerProvider.future),
   device.read(autoDimSettingsControllerProvider.future),
@@ -469,8 +469,8 @@ void main() {
       final store = _FlakyStore.empty();
       SharedPreferencesStorePlatform.instance = store;
       final device = _device();
-      // Let every data controller finish loading, so their own cleanup writes
-      // don't use up the delay below.
+      // Let every data controller finish loading, so that no write of theirs
+      // uses up the delay below.
       await Future.wait([
         device.read(timeTargetsControllerProvider.future),
         readEvents(device),

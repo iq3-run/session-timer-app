@@ -21,10 +21,8 @@ final nowProvider = StreamProvider<DateTime>((ref) {
 /// timer — stays on the device clock instead: it only compares the device
 /// clock with itself, and correcting it would make it jump at every sync.
 /// The offset is read at each call, so a later sync is picked up without
-/// rebuilding anything that holds this function. Load-time cleanups that use
-/// it (dropping stored targets that have passed) run before the first sync
-/// lands, so they are best effort: anything they miss is still treated as
-/// past by every later check.
+/// rebuilding anything that holds this function. What was read from storage is
+/// judged with a `LoadMoment` instead, as that happens before the first sync.
 final correctedNowProvider = Provider<DateTime Function()>(
   (ref) =>
       () => _correctedNow(ref),

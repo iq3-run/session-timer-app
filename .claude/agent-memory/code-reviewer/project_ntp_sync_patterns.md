@@ -193,4 +193,26 @@ other (timer alarms) does not cancel exactly: use the live one for both.
 - `syncNow` waits for `build()`; without that, a failed early sync would drop
   the saved reference.
 
+**Stored data and an uncertain clock (#201 PR 2, reviewed 2027-01-02 JST).**
+- Flash points are not like targets: "revive a default / drop a custom" is a
+  state transition, not a filter. Not storing it makes the result change on each
+  launch, and a missing key must read as the 12 defaults, not as "all removed".
+  Check any change here with: never edited + future completion time + restart.
+- Re-judging after the first sync must undo only what the wrong clock did.
+  Re-running the startup rules with the current completion time reverts edits
+  the user made before the sync. Whatever the user touched is out of it,
+  including add-then-remove.
+- `FlashQueueController` judges with `nowProvider.value`, stale right after an
+  offset change; it is right only because another listener
+  (`NtpClockFollower`) refreshes it first. Test with the app mounted.
+- `ref.listen` in a provider is paused while nobody listens to that provider
+  (and catches up on resume); `PersistenceErrorToast` keeps the persisted
+  controllers active in the app. Tests must `container.listen`, not just read.
+- `setString` can throw as well as return false. A write inside `loadInitial`
+  must survive both: a throw fails the load, and in `reloadHeld` (settings
+  import) it leaves the old list in memory, which the next edit writes over the
+  import.
+- To check that tests bite, copy lib/test/packages/.dart_tool to the scratchpad
+  and mutate there; never in the repo.
+
 Related: [[project_stopwatch_pr_patterns]], [[project_flash_point_toggle_patterns]]
