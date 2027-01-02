@@ -11,8 +11,10 @@ DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
 /// midnight — this provider is what lets `scheduleWidgetRowsProvider`
 /// recompute once a day without re-pushing to the widget on every tick.
 final scheduleWidgetTodayProvider = Provider<DateTime>((ref) {
+  // Until the first tick. Not read in `select`, which runs outside this build.
+  final atStart = ref.read(correctedNowProvider)();
   return ref.watch(
-    nowProvider.select((async) => _dateOnly(async.value ?? DateTime.now())),
+    nowProvider.select((async) => _dateOnly(async.value ?? atStart)),
   );
 });
 

@@ -1,7 +1,9 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPicker;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:session_timer/core/clock/now_provider.dart';
 import 'package:session_timer/features/timer/timer_names_controller.dart';
 import 'package:session_timer/features/timer/timer_section.dart';
 import 'package:session_timer/features/timer/timer_setup_sheet.dart';
@@ -60,6 +62,42 @@ void main() {
       );
     });
   }
+
+  testWidgets('the end is on the corrected clock', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    const offset = Duration(hours: -3);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          currentNtpOffsetMsProvider.overrideWithValue(
+            () => offset.inMilliseconds,
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: TimerSection(number: 1)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(TimerSection)),
+    );
+    const length = Duration(minutes: 20);
+    String end() => DateFormat(
+      'H:mm',
+    ).format(DateTime.now().add(length + offset));
+    final before = end();
+    await container
+        .read(timingControllerProvider.notifier)
+        .quickStart(1, length);
+    await tester.pump();
+
+    // Two, as the minute may turn in between.
+    final shown = tester.widget<Text>(find.textContaining('まで)')).data;
+    expect(shown, anyOf('タイマー1($beforeまで)', 'タイマー1(${end()}まで)'));
+    await container.read(timingControllerProvider.notifier).resetTimer(1);
+    await tester.pump();
+  });
 
   testWidgets('each panel shows and operates its own timer', (tester) async {
     SharedPreferences.setMockInitialValues({timerNamesJsonKey: '{"2":"休憩"}'});

@@ -43,9 +43,9 @@ class CompletionCountdownSection extends ConsumerWidget {
   ) async {
     final picked = await showTimePicker(
       context: context,
-      initialTime: currentTarget == null
-          ? TimeOfDay.now()
-          : TimeOfDay.fromDateTime(currentTarget),
+      initialTime: TimeOfDay.fromDateTime(
+        currentTarget ?? ref.read(correctedNowProvider)(),
+      ),
     );
     if (picked == null || !context.mounted) return;
     final target = resolveNextOccurrence(

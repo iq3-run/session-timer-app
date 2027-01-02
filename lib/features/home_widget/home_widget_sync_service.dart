@@ -6,13 +6,6 @@ import 'package:session_timer/features/schedule/session_chain.dart';
 import 'package:session_timer/features/schedule/session_schedule_formatting.dart';
 import 'package:session_timer/features/targets/time_target.dart';
 
-// Shared by the next-target and completion widgets: each `AppWidgetProvider`
-// reads this on its own in `onUpdate`, so it's written alongside every sync
-// call rather than once — a stale value on just one widget (from a missed
-// write) would let that widget's Chronometer base drift out of sync with the
-// app's NTP-corrected clock while the others stay correct.
-const ntpOffsetMsKey = 'ntp_offset_ms';
-
 const stopwatchWidgetAndroidName = 'StopwatchWidgetProvider';
 
 const nextTargetEpochMsKey = 'next_target_epoch_ms';
@@ -59,21 +52,22 @@ class HomeWidgetSyncService {
     await _gateway.updateWidget(androidName: timerControlWidgetAndroidName);
   }
 
-  Future<void> syncNextTarget(TimeTarget? target, int ntpOffsetMs) async {
+  /// The next-target and completion widgets count down by the device clock,
+  /// like the clock widget beside them. They are redrawn while the app is not
+  /// running, when a correction handed over earlier may no longer be right.
+  Future<void> syncNextTarget(TimeTarget? target) async {
     await _gateway.saveWidgetData(
       nextTargetEpochMsKey,
       target?.epochMs.toString(),
     );
-    await _gateway.saveWidgetData(ntpOffsetMsKey, ntpOffsetMs.toString());
     await _gateway.updateWidget(androidName: nextTargetWidgetAndroidName);
   }
 
-  Future<void> syncCompletion(DateTime? target, int ntpOffsetMs) async {
+  Future<void> syncCompletion(DateTime? target) async {
     await _gateway.saveWidgetData(
       completionTargetEpochMsKey,
       target?.millisecondsSinceEpoch.toString(),
     );
-    await _gateway.saveWidgetData(ntpOffsetMsKey, ntpOffsetMs.toString());
     await _gateway.updateWidget(androidName: completionWidgetAndroidName);
   }
 
