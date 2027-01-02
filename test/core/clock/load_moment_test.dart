@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:session_timer/core/clock/device_clock.dart';
@@ -548,6 +549,95 @@ void main() {
       await pumpEventQueue();
 
       expect(await shown(container), {...without90, 99});
+    });
+
+    // One step at a time, and from a sync well before the load to one well
+    // after it: what the load reads can be from both sides of the sync.
+    for (final slow in [false, true]) {
+      test('a sync at any step of loading comes to the same, '
+          'device clock ${slow ? 'slow' : 'ahead'}', () async {
+        final without30 = {...defaults}..remove(30);
+        // Passed 30 minutes ago: no completion time, so every default returns.
+        final expected = {...slow ? defaults : without30, 40};
+        final wrong = <String>[];
+        for (var steps = -60; steps < 60; steps++) {
+          Future<void> pass(int microtasks) async {
+            for (var i = 0; i < microtasks; i++) {
+              await Future<void>.value();
+            }
+          }
+
+          device = FakeDevice();
+          store = FakeClockReferenceStore();
+          if (slow) setSlow();
+          final container = start({
+            completionTimeEpochMsKey: _in(slow ? -30 : 50),
+            flashPointsMinutesJsonKey: _pointsJson([...without30, 40]),
+          });
+          final syncing = pass(steps).then((_) => sync(container));
+          await pass(-steps);
+          container.listen(completionTimeControllerProvider, (_, _) {});
+          await shown(container);
+          await syncing;
+
+          final points = await shown(container);
+          final json = (await storedAt(flashPointsMinutesJsonKey))! as String;
+          final saved = {
+            for (final p in jsonDecode(json) as List)
+              (p as Map<String, Object?>)['minutes']! as int,
+          };
+          if (!setEquals(points, expected) || !setEquals(saved, expected)) {
+            wrong.add('$steps: shown $points, stored $saved');
+          }
+        }
+        expect(wrong, isEmpty);
+      });
+    }
+
+    /// What a settings import does: a new list in storage, then a reload.
+    Future<void> import(ProviderContainer container, Set<int> points) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(flashPointsMinutesJsonKey, _pointsJson(points));
+      await container
+          .read(flashPointsControllerProvider.notifier)
+          .reloadFromStorage();
+    }
+
+    test('imported while the time is overdue are all kept', () async {
+      await sync(start({}));
+      final container = start({completionTimeEpochMsKey: _in(10)});
+      await shown(container);
+      device.pass(const Duration(minutes: 20));
+
+      await import(container, {...defaults, 40});
+
+      expect(await shown(container), {...defaults, 40});
+      expect(
+        await storedAt(flashPointsMinutesJsonKey),
+        contains('"minutes":40'),
+      );
+    });
+
+    test('imported after the time could not be stored are kept', () async {
+      final container = start({});
+      await shown(container);
+      container.listen(completionTimeControllerProvider, (_, _) {});
+      final working = SharedPreferencesStorePlatform.instance;
+      SharedPreferencesStorePlatform.instance = _ReadOnlyStore();
+      await container
+          .read(completionTimeControllerProvider.notifier)
+          .setTarget(DateTime.fromMillisecondsSinceEpoch(_in(600)));
+      SharedPreferencesStorePlatform.instance = working;
+      expect(container.read(completionTimeControllerProvider).hasError, isTrue);
+
+      await import(container, {...defaults, 77});
+      await container.read(flashPointsControllerProvider.notifier).addPoint(7);
+
+      expect(await shown(container), {...defaults, 77, 7});
+      expect(
+        await storedAt(flashPointsMinutesJsonKey),
+        contains('"minutes":77'),
+      );
     });
 
     test('a change that could not be stored gives up nothing', () async {

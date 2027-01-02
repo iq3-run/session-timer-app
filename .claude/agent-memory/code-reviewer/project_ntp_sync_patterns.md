@@ -212,6 +212,13 @@ other (timer alarms) does not cancel exactly: use the live one for both.
   must survive both: a throw fails the load, and in `reloadHeld` (settings
   import) it leaves the old list in memory, which the next edit writes over the
   import.
+- A load that depends on another controller must read that controller's state
+  *after* its last `await`, in one go: a sync can land between two awaits and
+  leave an old answer beside a certain clock (found in PR #203). To test such a
+  race, sweep the sync's start in microtasks from well before the load to well
+  after it; starting it only with or after the load never hit the gap.
+- `await otherController.future` throws after that controller's failed *save*,
+  although it still has a value; in a `loadInitial` that fails the reload.
 - To check that tests bite, copy lib/test/packages/.dart_tool to the scratchpad
   and mutate there; never in the repo.
 

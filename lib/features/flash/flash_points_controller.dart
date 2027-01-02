@@ -81,22 +81,33 @@ class FlashPointsController
 
     // A one-time read (not ref.watch) — this rule only ever applies at
     // startup, so a later completion-time change must not re-trigger it.
-    final completion = await ref.read(completionTimeControllerProvider.future);
-    final stored = ref
+    try {
+      await ref.read(completionTimeControllerProvider.future);
+    } on Object {
+      // After a failed write, already reported, the time itself is still good.
+      if (!ref.read(completionTimeControllerProvider).hasValue) rethrow;
+    }
+    final moment = await ref.read(loadMomentProvider)();
+    // Read only now, and without a wait in between: a sync that lands while
+    // this loads has the completion time judged again, which must not leave an
+    // old answer here beside a clock that is certain.
+    final unsure = ref
         .read(completionTimeControllerProvider.notifier)
         .unsureTime;
-    final moment = await ref.read(loadMomentProvider)();
-    final points = _applyStartupRules(
-      loaded,
-      completion.targetTime,
-      moment.time,
-    );
+    final stored =
+        unsure ?? ref.read(completionTimeControllerProvider).value?.targetTime;
+    // One that has passed counts as none, as it would after a restart. It can
+    // still be set here when settings are imported.
+    final target = stored != null && stored.isAfter(moment.time)
+        ? stored
+        : null;
+    final points = _applyStartupRules(loaded, target, moment.time);
     final changes = _Unsure(
       dropped: _missingFrom(points, loaded),
       revived: {for (final p in _missingFrom(loaded, points)) p.minutes},
     );
     _judgedAt = moment;
-    _judgedWith = completion.targetTime ?? stored;
+    _judgedWith = stored;
     _nextUnsure = null;
     _unsure = moment.wasCertain ? const _Unsure() : changes;
     if (moment.wasCertain && !changes.isEmpty) {
@@ -118,8 +129,9 @@ class FlashPointsController
   /// Undoes what the rules would not have changed by the right time, and
   /// stores the rest.
   Future<void> _settle() async {
-    // Also while a load is running: it judges at its end, by then certain.
-    if (_unsure.isEmpty) return;
+    // A load that is still running may have taken its moment just before.
+    await initialLoad;
+    if (!ref.mounted || _unsure.isEmpty) return;
     await mutate((shown) {
       final now = _judgedAt.time;
       final stored = _judgedWith;
@@ -156,8 +168,8 @@ class FlashPointsController
     return update(points);
   });
 
-  /// See the class doc for the rule. A [completionTarget] that has passed is
-  /// read as null by `CompletionTimeController`, so it does not get here.
+  /// See the class doc for the rule. A completion time that has passed is to
+  /// be given as null.
   List<FlashPointConfig> _applyStartupRules(
     List<FlashPointConfig> persisted,
     DateTime? completionTarget,
