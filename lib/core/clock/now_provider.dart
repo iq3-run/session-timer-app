@@ -53,7 +53,7 @@ int _offsetAt(Ref ref, DateTime deviceNow) =>
         ) ??
     ref.read(ntpOffsetMsProvider);
 
-/// The latest tick from [nowProvider], falling back to [DateTime.now] before
-/// the stream's first event has arrived.
+/// The latest tick from [nowProvider], or the corrected time before the
+/// stream's first event has arrived.
 DateTime watchNow(WidgetRef ref) =>
-    ref.watch(nowProvider).value ?? DateTime.now();
+    ref.watch(nowProvider).value ?? ref.read(correctedNowProvider)();

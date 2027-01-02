@@ -11,6 +11,7 @@ import 'package:session_timer/features/completion/completion_time_controller.dar
 import 'package:session_timer/features/flash/flash_event.dart';
 import 'package:session_timer/features/flash/flash_point_config.dart';
 import 'package:session_timer/features/flash/flash_points_controller.dart';
+import 'package:session_timer/features/flash/flash_queue_controller.dart';
 import 'package:session_timer/features/targets/time_target.dart';
 import 'package:session_timer/features/targets/time_targets_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -696,5 +697,19 @@ void main() {
 
       expect(await shown(container), {...without90, 99});
     });
+  });
+
+  // Nothing else keeps the time up to date here, as `NtpClockFollower` does in
+  // the app.
+  test('a completion time that is back does not count as flashed', () async {
+    final container = start({completionTimeEpochMsKey: _in(40)})
+      ..listen(flashQueueControllerProvider, (_, _) {});
+    await pumpEventQueue();
+
+    await sync(container);
+
+    final fired = container.read(flashQueueControllerProvider).firedIds;
+    final minutes = {for (final id in fired) int.parse(id.split(':').last)};
+    expect(minutes, {120, 90, 60, 45});
   });
 }

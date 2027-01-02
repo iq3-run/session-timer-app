@@ -47,6 +47,18 @@ void main() {
         expect(values, [DateTime(2099, 1, 5), DateTime(2099, 1, 6)]);
       },
     );
+
+    test('is the corrected day before the first tick', () {
+      final container = ProviderContainer(
+        overrides: [
+          nowProvider.overrideWith((ref) => const Stream.empty()),
+          correctedNowProvider.overrideWithValue(() => DateTime(2099, 1, 5, 9)),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      expect(container.read(scheduleWidgetTodayProvider), DateTime(2099, 1, 5));
+    });
   });
 
   group('scheduleWidgetRowsProvider', () {

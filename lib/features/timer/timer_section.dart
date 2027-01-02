@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:session_timer/core/clock/duration_format.dart';
+import 'package:session_timer/core/clock/now_provider.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
 import 'package:session_timer/features/flash/flash_legible_text.dart';
 import 'package:session_timer/features/timer/timer_label.dart';
@@ -84,7 +85,7 @@ class TimerSection extends ConsumerWidget {
   }
 }
 
-class _TimerBody extends StatefulWidget {
+class _TimerBody extends ConsumerStatefulWidget {
   const _TimerBody({
     required this.view,
     required this.number,
@@ -96,10 +97,10 @@ class _TimerBody extends StatefulWidget {
   final String title;
 
   @override
-  State<_TimerBody> createState() => _TimerBodyState();
+  ConsumerState<_TimerBody> createState() => _TimerBodyState();
 }
 
-class _TimerBodyState extends State<_TimerBody> {
+class _TimerBodyState extends ConsumerState<_TimerBody> {
   Timer? _ticker;
 
   @override
@@ -140,10 +141,13 @@ class _TimerBodyState extends State<_TimerBody> {
     final now = DateTime.now();
     final state = widget.view?.timerAt(now, widget.number);
     final isOverdue = state != null && state.isOverdueAt(now);
+    final clockOffset = Duration(
+      milliseconds: ref.read(currentNtpOffsetMsProvider)(),
+    );
     return Column(
       children: [
         Text(
-          timerLabel(widget.title, state, now),
+          timerLabel(widget.title, state, now, clockOffset: clockOffset),
           textAlign: TextAlign.center,
           style: SessionTimerTextStyles.label,
         ),

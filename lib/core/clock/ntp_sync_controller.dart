@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ntp_dart/ntp_dart.dart';
+import 'package:session_timer/core/async/serial_queue.dart';
 import 'package:session_timer/core/clock/clock_reference.dart';
 import 'package:session_timer/core/clock/device_clock.dart';
 import 'package:session_timer/core/persistence/shared_preferences_provider.dart';
@@ -15,6 +16,13 @@ const ntpSyncTimeout = Duration(seconds: 5);
 
 /// For a whole sync, which may try more than one address.
 const ntpSyncTotalTimeout = Duration(seconds: 10);
+
+/// How old the last sync may get before [NtpSyncController.syncIfDue] syncs
+/// again: a device clock left to itself drifts by seconds a day.
+const ntpResyncInterval = Duration(hours: 1);
+
+/// How long it leaves a server alone after a failure.
+const ntpRetryInterval = Duration(minutes: 5);
 
 /// The device clock moved against the time since boot by more than this while
 /// waiting for the server: it was set meanwhile, and the answer means nothing.
@@ -133,10 +141,25 @@ final ntpOffsetMsProvider = Provider<int>(
 /// offset only affects the app's own `DateTime` reads.
 ///
 /// [build] deliberately never queries the network itself — only
-/// [syncNow] does. The real "sync automatically on app launch" behavior
-/// lives in `main()`, not here, so that pumping the widget tree in tests
-/// never opens a socket.
+/// [syncNow] and [syncIfDue] do. What calls those without being asked is
+/// `NtpAutoSync`, started from `main()`, so that pumping the widget tree in
+/// tests never opens a socket.
 class NtpSyncController extends AsyncNotifier<NtpSyncState> {
+  /// One query at a time, each with its result applied before the next.
+  final SerialQueue _queries = SerialQueue();
+
+  /// Calls of [syncNow] that are not finished.
+  int _asked = 0;
+
+  bool _isDueRunning = false;
+
+  /// A [syncIfDue] with `retryNow` came while a query was running: if that one
+  /// fails, it was perhaps sent before the network was turned on.
+  bool _retryWanted = false;
+
+  /// Time since boot at the last failure, if nothing has succeeded since.
+  int? _failedAtMs;
+
   @override
   Future<NtpSyncState> build() async {
     final prefs = await ref.watch(sharedPreferencesProvider.future);
@@ -193,16 +216,13 @@ class NtpSyncController extends AsyncNotifier<NtpSyncState> {
 
   /// Persists [host] regardless of outcome — a failed attempt still
   /// remembers what the user typed, rather than reverting the field.
-  /// No mutation queue: the settings UI disables the sync control while
-  /// `status == syncing` (or the provider is still loading its initial
-  /// persisted host), so at most one call is ever in flight.
-  ///
   /// An unexpected `SharedPreferences` failure (not the NTP fetch itself,
   /// which [_attemptSync] already handles) surfaces as `AsyncError` —
   /// matching `CompletionTimeController`/`FlashPointsController` — rather
   /// than leaving `state` stuck at `syncing` forever.
   Future<void> syncNow(String host) async {
     final targetHost = normalizeNtpHost(host);
+    _asked++;
     await _loaded();
     try {
       final prefs = await ref.read(sharedPreferencesProvider.future);
@@ -215,12 +235,68 @@ class NtpSyncController extends AsyncNotifier<NtpSyncState> {
       if (!await prefs.setString(ntpServerHostKey, targetHost)) {
         throw Exception('Failed to persist $ntpServerHostKey');
       }
-      state = AsyncData(await _attemptSync(targetHost));
+      await _queries.run(() async {
+        state = AsyncData(await _attemptSync(targetHost));
+      });
     } on Exception catch (e, st) {
       // Riverpod carries the previous value over to the error, so the last
       // successful offset stays readable (`AsyncValue.value`).
       state = AsyncError(e, st);
+    } finally {
+      _asked--;
     }
+    _retryIfWanted();
+  }
+
+  /// Syncs with the saved server if the last sync is [ntpResyncInterval] old,
+  /// there has been none since boot, or the last attempt failed. After a
+  /// failure it waits for [ntpRetryInterval], unless [retryNow].
+  ///
+  /// Nobody asked for this one, so it does not report `syncing`: that locks the
+  /// server field, which may be in the middle of being edited.
+  Future<void> syncIfDue({bool retryNow = false}) async {
+    await _loaded();
+    if (!ref.mounted) return;
+    if (_asked > 0 || _isDueRunning) {
+      _retryWanted |= retryNow;
+      return;
+    }
+    if (!_isDue(retryNow: retryNow)) return;
+    _isDueRunning = true;
+    try {
+      await _queries.run(() async {
+        final result = await _attemptSync(_current().serverHost);
+        if (!ref.mounted) return;
+        // One that was asked for meanwhile has its own server and status.
+        state = AsyncData(
+          _asked > 0
+              ? _current().copyWith(reference: result.reference)
+              : result,
+        );
+      });
+    } finally {
+      _isDueRunning = false;
+    }
+    _retryIfWanted();
+  }
+
+  void _retryIfWanted() {
+    if (_asked > 0 || _isDueRunning || !_retryWanted) return;
+    _retryWanted = false;
+    if (_failedAtMs != null) unawaited(syncIfDue(retryNow: true));
+  }
+
+  bool _isDue({required bool retryNow}) {
+    final elapsedMs = ref.read(deviceClockProvider).elapsedMs();
+    if (_failedAtMs case final failedAtMs?) {
+      return retryNow ||
+          elapsedMs - failedAtMs >= ntpRetryInterval.inMilliseconds;
+    }
+    final reference = _current().reference;
+    if (reference == null || !reference.isSameBoot) return true;
+    final age = elapsedMs - reference.elapsedMs;
+    // Negative: the count started over, so it was another boot after all.
+    return age < 0 || age >= ntpResyncInterval.inMilliseconds;
   }
 
   /// Waits for [build], so that a sync that fails still has the saved one to
@@ -238,6 +314,7 @@ class NtpSyncController extends AsyncNotifier<NtpSyncState> {
     try {
       final reference = await _measure(host);
       await _saveReference(reference);
+      _failedAtMs = null;
       return NtpSyncState(
         serverHost: host,
         status: NtpSyncStatus.synced,
@@ -245,11 +322,11 @@ class NtpSyncController extends AsyncNotifier<NtpSyncState> {
       );
     } on Object catch (error) {
       debugPrint('NtpSyncController: sync failed: $error');
+      _failedAtMs = ref.read(deviceClockProvider).elapsedMs();
       // Keep the last successful offset (and when it was measured): a
       // transient failure — a flaky network on a manual re-sync — must not
       // drop the app back to the raw device clock. The status still reports
-      // the failure. `_current()` is the `syncing` state set just before,
-      // which carries that offset.
+      // the failure.
       return _current().copyWith(
         serverHost: host,
         status: NtpSyncStatus.failed,

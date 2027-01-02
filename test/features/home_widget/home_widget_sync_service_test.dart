@@ -66,15 +66,14 @@ void main() {
         'widget', () async {
       const target = TimeTarget(id: 't1', epochMs: 1700000000000);
 
-      await service.syncNextTarget(target, 3);
+      await service.syncNextTarget(target);
 
       expect(gateway.valueOf(nextTargetEpochMsKey), '1700000000000');
-      expect(gateway.valueOf(ntpOffsetMsKey), '3');
       expect(gateway.updatedAndroidNames, [nextTargetWidgetAndroidName]);
     });
 
     test('sends null when there is no next target', () async {
-      await service.syncNextTarget(null, 0);
+      await service.syncNextTarget(null);
 
       expect(gateway.valueOf(nextTargetEpochMsKey), isNull);
     });
@@ -85,15 +84,14 @@ void main() {
         'widget', () async {
       final target = DateTime.fromMillisecondsSinceEpoch(1700000000000);
 
-      await service.syncCompletion(target, 3);
+      await service.syncCompletion(target);
 
       expect(gateway.valueOf(completionTargetEpochMsKey), '1700000000000');
-      expect(gateway.valueOf(ntpOffsetMsKey), '3');
       expect(gateway.updatedAndroidNames, [completionWidgetAndroidName]);
     });
 
     test('sends null when the completion target is unset', () async {
-      await service.syncCompletion(null, 0);
+      await service.syncCompletion(null);
 
       expect(gateway.valueOf(completionTargetEpochMsKey), isNull);
     });

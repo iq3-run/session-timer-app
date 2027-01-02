@@ -222,4 +222,20 @@ other (timer alarms) does not cancel exactly: use the live one for both.
 - To check that tests bite, copy lib/test/packages/.dart_tool to the scratchpad
   and mutate there; never in the repo.
 
+**Auto sync and widgets on the device clock (#201 PR 3, reviewed 2027-01-02 JST).**
+- A failure is itself a reason to be due, however fresh the last success.
+  A return to the app during a query sets `_retryWanted`; it is used once, after
+  that query fails, and dropped on success. `syncNow` and `syncIfDue` each call
+  `_retryIfWanted`, so test both paths.
+- `appInForegroundProvider` is false for `inactive`, which includes split screen
+  with the other app focused. Right for dropping notifications; `NtpAutoSync` has
+  its own `_isVisible` for that reason.
+- `TIME_SET` is exempt from the implicit-broadcast limits and is a protected
+  broadcast: a manifest receiver gets it, and exported="true" is no spoofing risk.
+  home_widget 0.11.0's 3-argument `onUpdate` only reads the prefs and delegates,
+  so calling it from `onReceive` is safe.
+- While `nowProvider` restarts after an offset change, `.value` is the old tick
+  and `isLoading` is true: judge with `correctedNowProvider` then.
+- Only `main()` may start `NtpAutoSync`; no test may import `main.dart`.
+
 Related: [[project_stopwatch_pr_patterns]], [[project_flash_point_toggle_patterns]]

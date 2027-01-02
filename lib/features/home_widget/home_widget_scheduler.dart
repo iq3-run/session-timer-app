@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:session_timer/core/clock/ntp_sync_controller.dart';
 import 'package:session_timer/features/completion/completion_time_controller.dart';
 import 'package:session_timer/features/home_widget/home_widget_sync_service.dart';
 import 'package:session_timer/features/home_widget/next_time_target.dart';
@@ -38,7 +37,7 @@ class _HomeWidgetSchedulerState extends ConsumerState<HomeWidgetScheduler>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_syncAll(ref.read(ntpOffsetMsProvider)));
+    unawaited(_syncAll());
   }
 
   @override
@@ -65,7 +64,7 @@ class _HomeWidgetSchedulerState extends ConsumerState<HomeWidgetScheduler>
       if (next.hasValue) unawaited(_redrawTiming());
     });
     ref.listen(nextTimeTargetProvider, (previous, next) {
-      unawaited(_syncNextTarget(next, ref.read(ntpOffsetMsProvider)));
+      unawaited(_syncNextTarget(next));
     });
     // "No next target" only means something once the list has loaded, so
     // nothing is pushed before then (see `_syncNextTarget`); push once it has.
@@ -74,17 +73,10 @@ class _HomeWidgetSchedulerState extends ConsumerState<HomeWidgetScheduler>
       loaded,
     ) {
       if (!loaded) return;
-      unawaited(
-        _syncNextTarget(
-          ref.read(nextTimeTargetProvider),
-          ref.read(ntpOffsetMsProvider),
-        ),
-      );
+      unawaited(_syncNextTarget(ref.read(nextTimeTargetProvider)));
     });
     ref.listen(completionTimeControllerProvider, (previous, next) {
-      unawaited(
-        _syncCompletion(next.value?.targetTime, ref.read(ntpOffsetMsProvider)),
-      );
+      unawaited(_syncCompletion(next.value?.targetTime));
     });
     ref.listen(scheduleWidgetRowsProvider, (previous, next) {
       unawaited(_syncSchedule(next));
@@ -96,22 +88,13 @@ class _HomeWidgetSchedulerState extends ConsumerState<HomeWidgetScheduler>
       if (!loaded) return;
       unawaited(_syncSchedule(ref.read(scheduleWidgetRowsProvider)));
     });
-    // The NTP offset itself changing (a resync) means every already-synced
-    // widget's Chronometer base is now stale relative to the app's
-    // corrected clock, even though the underlying epoch values didn't
-    // change — re-push rather than waiting for their own state to change
-    // again.
-    ref.listen(ntpOffsetMsProvider, (previous, next) {
-      unawaited(_syncAll(next));
-    });
   }
 
-  Future<void> _syncAll(int ntpOffsetMs) => Future.wait([
+  Future<void> _syncAll() => Future.wait([
     _redrawTiming(),
-    _syncNextTarget(ref.read(nextTimeTargetProvider), ntpOffsetMs),
+    _syncNextTarget(ref.read(nextTimeTargetProvider)),
     _syncCompletion(
       ref.read(completionTimeControllerProvider).value?.targetTime,
-      ntpOffsetMs,
     ),
     _syncSchedule(ref.read(scheduleWidgetRowsProvider)),
   ]);
@@ -129,12 +112,10 @@ class _HomeWidgetSchedulerState extends ConsumerState<HomeWidgetScheduler>
 
   /// Not pushed while the target list is still loading (or failed to load):
   /// the widget would be blanked as if there were no target.
-  Future<void> _syncNextTarget(TimeTarget? target, int ntpOffsetMs) async {
+  Future<void> _syncNextTarget(TimeTarget? target) async {
     if (!ref.read(timeTargetsControllerProvider).hasValue) return;
     try {
-      await ref
-          .read(homeWidgetSyncServiceProvider)
-          .syncNextTarget(target, ntpOffsetMs);
+      await ref.read(homeWidgetSyncServiceProvider).syncNextTarget(target);
     } on Exception catch (e) {
       debugPrint('HomeWidgetScheduler: failed to sync next target: $e');
     }
@@ -142,12 +123,10 @@ class _HomeWidgetSchedulerState extends ConsumerState<HomeWidgetScheduler>
 
   /// Not pushed before the completion time has loaded: a null target here
   /// means "none set" and would clear the widget.
-  Future<void> _syncCompletion(DateTime? target, int ntpOffsetMs) async {
+  Future<void> _syncCompletion(DateTime? target) async {
     if (!ref.read(completionTimeControllerProvider).hasValue) return;
     try {
-      await ref
-          .read(homeWidgetSyncServiceProvider)
-          .syncCompletion(target, ntpOffsetMs);
+      await ref.read(homeWidgetSyncServiceProvider).syncCompletion(target);
     } on Exception catch (e) {
       debugPrint('HomeWidgetScheduler: failed to sync completion: $e');
     }

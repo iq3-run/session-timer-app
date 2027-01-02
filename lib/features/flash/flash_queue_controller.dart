@@ -48,7 +48,12 @@ class FlashQueueController extends Notifier<FlashQueueState> {
 
   @override
   FlashQueueState build() {
-    final now = ref.watch(nowProvider).value ?? DateTime.now();
+    final tick = ref.watch(nowProvider);
+    // Right after a sync the last tick is still of the old correction. What is
+    // judged by it, e.g. a completion time that is back, could count as missed.
+    final now = tick.isLoading
+        ? ref.read(correctedNowProvider)()
+        : tick.value ?? ref.read(correctedNowProvider)();
     final completionAsync = ref.watch(completionTimeControllerProvider);
     final targetsAsync = ref.watch(timeTargetsControllerProvider);
     final timingAsync = ref.watch(timingControllerProvider);
