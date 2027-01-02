@@ -204,9 +204,16 @@ class _PanelEditorState extends ConsumerState<PanelEditor> {
     );
   }
 
-  String _titleOf(PanelPlacement p) => p.kind == PanelKind.timer
-      ? timerTitle(ref.watch(timerNamesControllerProvider).value, p.number)
-      : p.kind.label;
+  String _titleOf(PanelPlacement p) {
+    if (p.kind == PanelKind.timer) {
+      return timerTitle(
+        ref.watch(timerNamesControllerProvider).value,
+        p.number,
+      );
+    }
+    if (p.kind.maxNumber != null) return '${p.kind.label}（${p.number}）';
+    return p.kind.label;
+  }
 
   Widget _frame(PanelPlacement p, {required bool selected}) {
     final title = _titleOf(p);

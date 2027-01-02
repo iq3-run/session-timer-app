@@ -67,6 +67,18 @@ void main() {
       );
     });
 
+    test('each numbered kind is numbered on its own', () {
+      expect(
+        numbersOf([
+          _p(1, 'minutesLater', 0, 0, 1, 1),
+          _p(2, 'timer', 1, 0, 1, 1),
+          _p(3, 'minutesLater', 2, 0, 1, 1),
+          {..._p(4, 'minutesLater', 3, 0, 1, 1), 'number': 4},
+        ]),
+        [(1, 1), (2, 1), (3, 2)],
+      );
+    });
+
     test('a timer without a number takes one that no other has', () {
       expect(
         numbersOf([

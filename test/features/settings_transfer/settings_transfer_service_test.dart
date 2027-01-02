@@ -4,6 +4,7 @@ import 'package:session_timer/features/analog_clock/analog_clock_controller.dart
 import 'package:session_timer/features/auto_dim/auto_dim_settings_controller.dart';
 import 'package:session_timer/features/flash/flash_points_controller.dart';
 import 'package:session_timer/features/keep_screen_on/keep_screen_on_controller.dart';
+import 'package:session_timer/features/minutes_later/minutes_later_controller.dart';
 import 'package:session_timer/features/panels/panel_kind.dart';
 import 'package:session_timer/features/panels/panel_layout.dart';
 import 'package:session_timer/features/panels/panel_layouts_controller.dart';
@@ -287,12 +288,13 @@ void main() {
     },
   );
 
-  test('timer names and numbers arrive on another device', () async {
+  test('what belongs to a numbered panel arrives on another device', () async {
     final from = _device();
     await from.read(timerNamesControllerProvider.notifier).setName(2, '休憩');
     await from
         .read(panelLayoutsControllerProvider.notifier)
         .setLayout(PanelOrientation.portrait, _onlyTimer2);
+    await from.read(minutesLaterControllerProvider.notifier).setMinutes(3, 45);
     final text = await from
         .read(settingsTransferServiceProvider)
         .export(groups: {TransferGroup.settings});
@@ -304,6 +306,8 @@ void main() {
         .apply(await _bundleFrom(text), groups: {TransferGroup.settings});
 
     expect(await to.read(timerNamesControllerProvider.future), {2: '休憩'});
+    final minutesLater = await to.read(minutesLaterControllerProvider.future);
+    expect(minutesLater[3]!.minutes, 45);
     final layouts = await to.read(panelLayoutsControllerProvider.future);
     expect(layouts.portrait.sameAs(_onlyTimer2), isTrue);
   });

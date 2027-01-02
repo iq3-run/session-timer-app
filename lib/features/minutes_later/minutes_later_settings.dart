@@ -2,6 +2,9 @@ const minMinutesLater = 1;
 const maxMinutesLater = 720;
 const defaultMinutesLater = 10;
 
+/// How many "○分後の時刻" panels there can be, numbered from 1.
+const maxMinutesLaterPanels = 3;
+
 /// Quick picks shown next to the stepper.
 const minutesLaterPresets = [15, 30, 60, 90];
 
@@ -11,7 +14,7 @@ const minutesLaterHoldStep = 5;
 /// How often a held +1/−1 button repeats its step.
 const minutesLaterHoldInterval = Duration(milliseconds: 150);
 
-/// What the "○分後の時刻" panel is set to: how many minutes ahead, and
+/// What one "○分後の時刻" panel is set to: how many minutes ahead, and
 /// whether the result is rounded up to a multiple of five minutes.
 class MinutesLaterSettings {
   const MinutesLaterSettings({

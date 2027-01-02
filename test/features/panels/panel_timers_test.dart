@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:session_timer/features/minutes_later/minutes_later_controller.dart';
 import 'package:session_timer/features/panels/panel_edit_mode.dart';
 import 'package:session_timer/features/panels/panel_edit_toolbar.dart';
 import 'package:session_timer/features/panels/panel_grid.dart';
@@ -45,7 +46,7 @@ PanelPlacement _timer(int id, int number, int col) => PanelPlacement(
 
 PanelLayout _layout(List<int> numbers) => PanelLayout(
   columns: 8,
-  rows: 8,
+  rows: 20,
   placements: [
     for (final (i, number) in numbers.indexed) _timer(i + 1, number, i * 2),
   ],
@@ -288,5 +289,41 @@ void main() {
     await _tap(tester, 'panelAddOption_timer');
     expect(_numbers(tester), [1, 2]);
     expect(find.text('発表'), findsNWidgets(2));
+  });
+
+  testWidgets('a deleted ○分後 panel comes back as it was, and a fourth cannot '
+      'be chosen', (tester) async {
+    await _pump(tester, portrait: [1], landscape: [1], timers: {});
+    for (var i = 0; i < 3; i++) {
+      await _tap(tester, 'panelAddButton');
+      await _tap(tester, 'panelAddOption_minutesLater');
+    }
+    List<int> numbers() => [
+      for (final p in _container(
+        tester,
+      ).read(panelLayoutsControllerProvider).value!.portrait.placements)
+        if (p.kind == PanelKind.minutesLater) p.number,
+    ];
+    expect(numbers(), [1, 2, 3]);
+    await _container(
+      tester,
+    ).read(minutesLaterControllerProvider.notifier).setMinutes(2, 45);
+    await tester.pumpAndSettle();
+    expect(find.text('45分後の時刻'), findsOneWidget);
+
+    await _tap(tester, 'panelAddButton');
+    await _tap(tester, 'panelAddOption_minutesLater');
+    expect(find.text('置けるのは3枚までです'), findsOneWidget);
+    expect(numbers(), [1, 2, 3]);
+    Navigator.of(tester.element(find.text('置けるのは3枚までです'))).pop();
+    await tester.pumpAndSettle();
+
+    await _delete(tester, 3);
+    expect(numbers(), [1, 3]);
+    expect(find.text('45分後の時刻'), findsNothing);
+    await _tap(tester, 'panelAddButton');
+    await _tap(tester, 'panelAddOption_minutesLater');
+    expect(numbers(), [1, 3, 2]);
+    expect(find.text('45分後の時刻'), findsOneWidget);
   });
 }

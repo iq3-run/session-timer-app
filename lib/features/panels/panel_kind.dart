@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:session_timer/core/timing/timing_state.dart';
+import 'package:session_timer/features/minutes_later/minutes_later_settings.dart';
 
 /// The screens' building blocks that can be placed on the panel grid. Each
 /// has a stable [id] used in the stored layout, so renaming a constant never
@@ -36,7 +37,11 @@ enum PanelKind {
   /// from 1 that says which one it is (the same number in portrait and
   /// landscape is the same thing). Null for a kind without numbers, whose
   /// panels all show the same.
-  int? get maxNumber => this == timer ? maxTimers : null;
+  int? get maxNumber => switch (this) {
+    timer => maxTimers,
+    minutesLater => maxMinutesLaterPanels,
+    _ => null,
+  };
 
   /// Whether this kind can be added on this platform. The LINE unread panel
   /// needs the Android-only add-on; a layout that holds one anyway (restored

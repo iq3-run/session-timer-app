@@ -6,6 +6,7 @@ import 'package:session_timer/core/persistence/persistence_error_toast.dart';
 import 'package:session_timer/core/persistence/shared_preferences_provider.dart';
 import 'package:session_timer/features/completion/completion_time_controller.dart';
 import 'package:session_timer/features/flash/flash_points_controller.dart';
+import 'package:session_timer/features/minutes_later/minutes_later_controller.dart';
 import 'package:session_timer/features/panels/default_panel_layouts.dart';
 import 'package:session_timer/features/panels/panel_layout.dart';
 import 'package:session_timer/features/panels/panel_layouts_controller.dart';
@@ -105,7 +106,7 @@ void main() {
     expect(_toast, findsNothing);
   });
 
-  testWidgets('a timer name or a layout that cannot be saved is reported', (
+  testWidgets('what belongs to a panel is reported when it cannot be saved', (
     tester,
   ) async {
     _installFlakyStore().failWrites = true;
@@ -122,6 +123,14 @@ void main() {
     await container
         .read(panelLayoutsControllerProvider.notifier)
         .setLayout(PanelOrientation.portrait, defaultPortraitAnalogLayout);
+    await tester.pump();
+    expect(find.text(saveFailedMessage), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    expect(_toast, findsNothing);
+
+    await container
+        .read(minutesLaterControllerProvider.notifier)
+        .setMinutes(2, 30);
     await tester.pump();
     expect(find.text(saveFailedMessage), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
