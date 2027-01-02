@@ -93,10 +93,17 @@ class _NtpSyncSettingsSectionState extends State<NtpSyncSettingsSection> {
     if (syncState == null || syncState.status == NtpSyncStatus.unsynced) {
       return _unsyncedStatusText;
     }
+    if (syncState.status == NtpSyncStatus.restored) {
+      return _restoredStatusText(syncState);
+    }
     if (syncState.status == NtpSyncStatus.syncing) return _syncingStatusText;
     if (syncState.status == NtpSyncStatus.failed) return _failedStatusText;
     return _syncedStatusText(syncState);
   }
+
+  String _restoredStatusText(NtpSyncState syncState) =>
+      '前回の同期を使用中（誤差補正 ${syncState.offsetMs}ms） / '
+      '${DateFormat('M/d HH:mm').format(syncState.lastSyncedAt!)}';
 
   // `syncState.lastSyncedAt`, not `DateTime.now()` — this getter re-runs on
   // every rebuild (e.g. editing an unrelated milestone), and a live clock

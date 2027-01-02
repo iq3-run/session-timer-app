@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:session_timer/core/clock/now_provider.dart';
 import 'package:session_timer/core/clock/ntp_sync_controller.dart';
 import 'package:session_timer/features/flash/flash_event.dart';
 import 'package:session_timer/features/notifications/notification_event_source.dart';
@@ -175,7 +176,8 @@ class _NotificationSchedulerState extends ConsumerState<NotificationScheduler>
   /// Whether the reschedule went through.
   Future<bool> _reschedule(List<FlashEvent> events) async {
     try {
-      final offsetMs = ref.read(ntpOffsetMsProvider);
+      // The one the events were worked out with, not a step behind it.
+      final offsetMs = ref.read(currentNtpOffsetMsProvider)();
       final service = ref.read(notificationServiceProvider);
       // Nothing is awaited before rescheduleAll, so calls queue in the order
       // made and an older list can't overtake a newer one.

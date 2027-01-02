@@ -50,3 +50,20 @@ final class MethodChannelTimingStore implements TimingStore {
   @override
   Future<void> reset() => channel.invokeMethod<void>('reset');
 }
+
+/// The Android implementation. Failures surface as [PlatformException].
+final class MethodChannelClockReferenceStore implements ClockReferenceStore {
+  const MethodChannelClockReferenceStore();
+
+  static const MethodChannel _channel = MethodChannelTimingStore.channel;
+
+  @override
+  Future<int?> bootCount() => _channel.invokeMethod<int>('bootCount');
+
+  @override
+  Future<String?> read() => _channel.invokeMethod<String>('readClockReference');
+
+  @override
+  Future<void> write(String text) =>
+      _channel.invokeMethod<void>('writeClockReference', {'text': text});
+}

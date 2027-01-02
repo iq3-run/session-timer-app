@@ -5,10 +5,13 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ntp_dart/ntp_dart.dart';
+import 'package:session_timer/core/clock/device_clock.dart';
 import 'package:session_timer/core/clock/ntp_sync_controller.dart';
 import 'package:session_timer/core/persistence/shared_preferences_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+
+import '../../support/fake_clock.dart';
 
 ProviderContainer _buildContainer({required NtpOffsetFetcher fetcher}) {
   return ProviderContainer(
@@ -226,37 +229,31 @@ void main() {
       },
     );
 
-    test(
-      'lastSyncedAt reflects the NTP-corrected time, not raw device time',
-      () async {
-        SharedPreferences.setMockInitialValues({});
-        const offsetMs = 90000;
-        final container = _buildContainer(
-          fetcher: (host, {required timeout}) async => offsetMs,
-        );
-        addTearDown(container.dispose);
-        await container.read(ntpSyncControllerProvider.future);
+    test('lastSyncedAt is in the time of the server', () async {
+      SharedPreferences.setMockInitialValues({});
+      final container = ProviderContainer(
+        overrides: [
+          deviceClockProvider.overrideWithValue(FakeDevice().clock),
+          ntpOffsetFetcherProvider.overrideWithValue(
+            (host, {required timeout}) async => 90000,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
 
-        final before = DateTime.now();
-        await container
-            .read(ntpSyncControllerProvider.notifier)
-            .syncNow(defaultNtpServerHost);
-        final after = DateTime.now();
-        final syncedAt = container
+      await container
+          .read(ntpSyncControllerProvider.notifier)
+          .syncNow(defaultNtpServerHost);
+
+      expect(
+        container
             .read(ntpSyncControllerProvider)
             .value!
-            .lastSyncedAt!;
-
-        expect(
-          syncedAt.difference(before).inMilliseconds,
-          greaterThanOrEqualTo(offsetMs),
-        );
-        expect(
-          syncedAt.difference(after).inMilliseconds,
-          lessThanOrEqualTo(offsetMs + 1000),
-        );
-      },
-    );
+            .lastSyncedAt!
+            .millisecondsSinceEpoch,
+        fakeClockStartMs + 90000,
+      );
+    });
 
     test('blank input falls back to the default host', () async {
       SharedPreferences.setMockInitialValues({});

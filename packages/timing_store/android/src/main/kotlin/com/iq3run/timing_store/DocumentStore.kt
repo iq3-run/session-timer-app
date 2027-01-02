@@ -4,7 +4,6 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 
 private const val SCHEMA = 1
@@ -153,15 +152,6 @@ class DocumentStore(private val file: File, private val env: StoreEnvironment) {
             JSONObject().put("t", now.elapsed + clock.getLong("base")).put("elapsed", now.elapsed)
                 .put("wall", now.wall).putOpt("bootCount", now.bootCount),
         )
-        writeAtomically(doc.toString())
-    }
-
-    private fun writeAtomically(text: String) {
-        val temp = File(file.path + ".tmp")
-        FileOutputStream(temp).use {
-            it.write(text.toByteArray())
-            it.fd.sync()
-        }
-        env.replace(temp, file)
+        writeAtomically(file, doc.toString(), env.replace)
     }
 }

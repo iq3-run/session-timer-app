@@ -179,4 +179,18 @@ typed `NtpException`s. `on Object` in `_attemptSync` stays intentional.
 Its IPv6 fallback does not trigger on a failed `send` (Dart returns 0), so
 don't count on it; this matches the old no-fallback behaviour.
 
+**Clock reference (#201 PR 1, reviewed 2027-01-02 JST).** Two offsets exist:
+`currentNtpOffsetMsProvider`/`correctedNowProvider` work it out live from
+`ClockReference`; `ntpOffsetMsProvider` is stored state that lags by under a
+second of change and up to one tick. Code that adds one and subtracts the
+other (timer alarms) does not cancel exactly: use the live one for both.
+- Riverpod 3.4.2 keeps a `Ref` mounted after invalidation until the rebuild or
+  dispose, so `ref.read` in `nowProvider`'s timer is safe (probed).
+- `ClockReference` is in whole ms: a test comparing it with a raw
+  `DateTime.now()` flakes by 1 ms. Use `FakeDevice` (test/support/fake_clock.dart).
+- A later boot applies the saved offset as is, so `followDeviceClock` saves the
+  reference again when the device clock was changed.
+- `syncNow` waits for `build()`; without that, a failed early sync would drop
+  the saved reference.
+
 Related: [[project_stopwatch_pr_patterns]], [[project_flash_point_toggle_patterns]]

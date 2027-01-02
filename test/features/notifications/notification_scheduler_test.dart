@@ -4,11 +4,15 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:session_timer/core/clock/device_clock.dart';
 import 'package:session_timer/core/clock/ntp_sync_controller.dart';
 import 'package:session_timer/features/flash/flash_event.dart';
 import 'package:session_timer/features/notifications/notification_event_source.dart';
 import 'package:session_timer/features/notifications/notification_scheduler.dart';
 import 'package:session_timer/features/notifications/notification_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/fake_clock.dart';
 
 class _TestOffset extends Notifier<int> {
   @override
@@ -456,6 +460,44 @@ void main() {
         [event],
       ]);
       expect(service.offsets, [60000]);
+    });
+
+    testWidgets('is the exact one, even when the device clock moved too '
+        'little for the offset to follow', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final device = FakeDevice();
+      final service = _RecordingService();
+      final container = ProviderContainer(
+        overrides: [
+          deviceClockProvider.overrideWithValue(device.clock),
+          clockReferenceStoreProvider.overrideWithValue(
+            FakeClockReferenceStore(),
+          ),
+          ntpOffsetFetcherProvider.overrideWithValue(
+            (host, {required timeout}) async => 60000,
+          ),
+          notificationServiceProvider.overrideWithValue(service),
+          notificationCandidateEventsProvider.overrideWithValue(const []),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container
+          .read(ntpSyncControllerProvider.notifier)
+          .syncNow(defaultNtpServerHost);
+      device.setClockBy(const Duration(milliseconds: 900));
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: NotificationScheduler(child: SizedBox()),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(container.read(ntpOffsetMsProvider), 60000);
+      expect(service.offsets.last, 59100);
     });
 
     testWidgets('a change under a second does not re-register anything', (

@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:session_timer/core/clock/clock_reference.dart';
+import 'package:session_timer/core/clock/device_clock.dart';
 import 'package:session_timer/core/clock/ntp_sync_controller.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
 import 'package:session_timer/features/auto_dim/auto_dim_settings_controller.dart';
@@ -38,8 +40,9 @@ Future<void> _pumpAndOpenSheet(
   WidgetTester tester, {
   NtpOffsetFetcher fetcher = _fakeNtpOffsetFetcher,
   SharedPreferencesStorePlatform? store,
+  Map<String, Object> preferences = const {},
 }) async {
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues(preferences);
   if (store != null) SharedPreferencesStorePlatform.instance = store;
   await tester.binding.setSurfaceSize(const Size(400, 2800));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -388,6 +391,27 @@ void main() {
 
       expect(find.text('未同期（端末時刻を使用中）'), findsNothing);
       expect(find.textContaining('同期完了（誤差補正 250ms）'), findsOneWidget);
+    });
+
+    testWidgets('a sync of an earlier run is shown as such', (tester) async {
+      final syncedAt = DateTime(2027, 1, 2, 12, 34);
+      await _pumpAndOpenSheet(
+        tester,
+        preferences: {
+          clockReferenceKey: ClockReference(
+            serverMs: syncedAt.millisecondsSinceEpoch,
+            elapsedMs: 1,
+            deviceMs: syncedAt.millisecondsSinceEpoch - 250,
+            bootCount: null,
+            host: defaultNtpServerHost,
+          ).encode(),
+        },
+      );
+
+      expect(
+        find.text('前回の同期を使用中（誤差補正 250ms） / 1/2 12:34'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('ntp sync failure shows the failure status text', (

@@ -16,12 +16,17 @@ class StoreCallsTest {
         StoreEnvironment(
             clock = { ClockReading(elapsed = 1, wall = 1, bootCount = 1) },
             newStoreId = { "id" },
-            replace = { source, target ->
-                Files.move(source.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
-            },
+            replace = ::move,
             earliestWall = 0,
         ),
     )
+
+    private val referenceFile = File(directory, "reference.json")
+    private var bootCount: Int? = 7
+
+    private fun move(source: File, target: File) {
+        Files.move(source.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+    }
 
     @AfterTest
     fun cleanUp() {
@@ -29,7 +34,7 @@ class StoreCallsTest {
     }
 
     private fun run(method: String, vararg arguments: Pair<String, Any>) =
-        StoreCalls(store, mapOf(*arguments)::get).run(method)
+        StoreCalls(store, ClockReferenceFile(referenceFile, ::move), { bootCount }, mapOf(*arguments)::get).run(method)
 
     @Test
     fun `calls without a result answer null, which the codec can encode`() {
@@ -45,6 +50,23 @@ class StoreCallsTest {
         val committed = run("commit", "storeId" to "id", "revision" to 1, "state" to "{}", "processed" to listOf(1))
 
         assertEquals(true, committed)
+    }
+
+    @Test
+    fun `keeps the clock reference across instances, replacing it as a whole`() {
+        assertNull(run("readClockReference"))
+        assertNull(run("writeClockReference", "text" to "a longer first text"))
+        assertNull(run("writeClockReference", "text" to "second"))
+
+        assertEquals("second", run("readClockReference"))
+        assertEquals(listOf("reference.json"), directory.list()?.toList())
+    }
+
+    @Test
+    fun `tells the boot count, or null where there is none`() {
+        assertEquals(7, run("bootCount"))
+        bootCount = null
+        assertNull(run("bootCount"))
     }
 
     @Test

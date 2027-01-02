@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:session_timer/core/clock/ntp_clock_follower.dart';
 import 'package:session_timer/core/persistence/persistence_error_toast.dart';
 import 'package:session_timer/core/theme/session_timer_theme.dart';
 import 'package:session_timer/features/auto_dim/auto_dim_scheduler.dart';
@@ -26,7 +27,9 @@ class SessionTimerApp extends StatelessWidget {
       home: const NotificationScheduler(
         child: HomeWidgetScheduler(
           child: KeepScreenOnScheduler(
-            child: LineUnreadScheduler(child: ClockScreen()),
+            child: LineUnreadScheduler(
+              child: NtpClockFollower(child: ClockScreen()),
+            ),
           ),
         ),
       ),

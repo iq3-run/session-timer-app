@@ -9,13 +9,21 @@ object UnknownMethod
  * Runs one call from Dart. The result must be something the message codec can
  * encode: in particular never `Unit`.
  */
-class StoreCalls(private val store: DocumentStore, private val argument: (String) -> Any?) {
+class StoreCalls(
+    private val store: DocumentStore,
+    private val reference: ClockReferenceFile,
+    private val bootCount: () -> Int?,
+    private val argument: (String) -> Any?,
+) {
     fun run(method: String): Any? = when (method) {
         "snapshot" -> encode(store.snapshot())
         "append" -> append()
         "commit" -> commit()
         "checkpoint" -> noReply(store::checkpoint)
         "reset" -> noReply(store::reset)
+        "bootCount" -> bootCount()
+        "readClockReference" -> reference.read()
+        "writeClockReference" -> noReply { reference.write(required("text")) }
         else -> UnknownMethod
     }
 
